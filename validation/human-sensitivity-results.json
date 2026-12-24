@@ -1301,15 +1301,18 @@
     "byHalfSize": {
       "4": {
         "corrected": 0.026338653654251032,
-        "reduction": 0.054240815940596265
+        "reduction": 0.054240815940596265,
+        "correctedWithoutProjection": 0.029676484205333642
       },
       "6": {
-        "corrected": 0.027290881306214043,
-        "reduction": 0.053288588288633254
+        "corrected": 0.027290881306213932,
+        "reduction": 0.053288588288633365,
+        "correctedWithoutProjection": 0.030609665055285284
       },
       "8": {
         "corrected": 0.028274592890541572,
-        "reduction": 0.052304876704305725
+        "reduction": 0.052304876704305725,
+        "correctedWithoutProjection": 0.03218374578447791
       }
     },
     "rankOrder": {
@@ -1340,15 +1343,18 @@
       "byHalfSize": {
         "4": {
           "corrected": -0.02948674376051419,
-          "reduction": 0.053676941575255155
+          "reduction": 0.053676941575255155,
+          "correctedWithoutProjection": 0.019579860270664495
         },
         "6": {
           "corrected": -0.023858810655625118,
-          "reduction": 0.048049008470366084
+          "reduction": 0.048049008470366084,
+          "correctedWithoutProjection": 0.01783892775462914
         },
         "8": {
           "corrected": -0.01776865574225417,
-          "reduction": 0.041958853556995135
+          "reduction": 0.041958853556995135,
+          "correctedWithoutProjection": 0.017395470811547464
         }
       }
     }

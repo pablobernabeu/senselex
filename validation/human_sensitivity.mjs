@@ -440,6 +440,8 @@ process.stdout.write(`  unanimous zeros: panel ${zerosAtPanelSize.machine.toFixe
 // human reliabilities come from halves of 4, 6 and 8 raters on the same words, those
 // with at least sixteen known ratings. The larger the halves, the less the formula has
 // to project, so a figure that falls from 4 to 8 is an upper estimate.
+// correctedWithoutProjection needs no formula for the people. The panel is correlated
+// with the mean of one half, and the correction uses the correlation between halves.
 process.stdout.write('The reduction of the agreement gap, with reliabilities estimated anew...\n');
 const gapReduction = (() => {
   const words = sample.filter((i) => i.set === 'confirmatory').map((i) => i.word);
@@ -484,12 +486,18 @@ const gapReduction = (() => {
       return reliabilityOfMeans(singleRaterFrom(channel[d].halves.machine(positions), 6), channel[d].raters.machine).reliability;
     });
     return Object.fromEntries([4, 6, 8].map((half) => {
-      const corrected = perChannel((d) => {
-        const enough = words.map((w) => ratingsOf(w.toUpperCase(), d)).filter((r) => r.length >= 16);
-        const r1 = singleRaterFrom(splitHalfOver(enough, half, HALF_SIZE_SPLITS, SEED, coefficient)(enough.map((_, i) => i)), half);
-        return disattenuate(observed[d], machineReliability[d], reliabilityOfMeans(r1, all.map((i) => channel[d].raters.human[i])).reliability);
-      });
-      return [half, { corrected: gap(corrected), reduction: gap(observed) - gap(corrected) }];
+      const corrected = {};
+      const direct = {};
+      for (const d of ALL_DIMENSIONS) {
+        const enough = words.filter((w) => ratingsOf(w.toUpperCase(), d).length >= 16);
+        const rand = mulberry32(SEED);
+        const groups = Array.from({ length: HALF_SIZE_SPLITS }, () => twoGroupMeans(enough.map((w) => ratingsOf(w.toUpperCase(), d)), half, rand));
+        const x = enough.map((w) => machineMean.get(w)[d]);
+        const between = mean(groups.map(([a, b]) => coefficient(a, b)));
+        corrected[d] = disattenuate(observed[d], machineReliability[d], reliabilityOfMeans(singleRaterFrom(between, half), all.map((i) => channel[d].raters.human[i])).reliability);
+        direct[d] = disattenuate(mean(groups.map(([a, b]) => (coefficient(x, a) + coefficient(x, b)) / 2)), machineReliability[d], between);
+      }
+      return [half, { corrected: gap(corrected), reduction: gap(observed) - gap(corrected), correctedWithoutProjection: gap(direct) }];
     }));
   };
   return {
@@ -505,8 +513,8 @@ for (const [name, result] of [["Pearson's r", gapReduction], ["Spearman's rho", 
     const { estimate, ci } = result[k];
     process.stdout.write(`  ${name}: ${k} ${estimate.toFixed(3)} [${ci.map((v) => v.toFixed(3)).join(', ')}]\n`);
   }
-  for (const [half, { corrected, reduction }] of Object.entries(result.byHalfSize)) {
-    process.stdout.write(`  ${name}: halves of ${half}: corrected ${corrected.toFixed(3)}, reduction ${reduction.toFixed(3)}\n`);
+  for (const [half, { corrected, reduction, correctedWithoutProjection }] of Object.entries(result.byHalfSize)) {
+    process.stdout.write(`  ${name}: halves of ${half}: corrected ${corrected.toFixed(3)}, reduction ${reduction.toFixed(3)}, corrected without projection ${correctedWithoutProjection.toFixed(3)}\n`);
   }
 }
 
