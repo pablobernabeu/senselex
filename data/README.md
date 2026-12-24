@@ -6,8 +6,9 @@ published lexical resources. These let the study builder draw large,
 frequency-controlled samples for each language. The committed banks hold from
 618 words (German and Italian) to 1,001 (English). A non-English bank starts
 from a frequency list and is curated towards content-word base forms, so that
-the sample a study draws holds ratable nouns, verbs and adjectives, without
-prepositions, inflected verb forms or names.
+the sample a study draws holds ratable words, without prepositions, inflected
+verb forms or names. Some kinds of content word are missing too (see 'What the
+filters also remove' below).
 
 ## Sources
 
@@ -46,7 +47,7 @@ English word that is far more frequent in English than in the target language,
 which removes English words that have entered another language's frequency list.
 It must not appear in the profanity list. Where `stopwordsiso` has a stopword
 list for the language, the token must not appear in it, which excludes function
-words. Finally, where `simplemma` has a lemmatiser for the language, as it does
+words and some common content words. Finally, where `simplemma` has a lemmatiser for the language, as it does
 for English and 11 other languages in `LANGS`, the token must be a known base
 form, which excludes inflected forms.
 
@@ -61,6 +62,25 @@ Chinese pass keeps a word only if `jieba` leaves it as a single token tagged as
 a noun, verb or adjective and not as a proper noun. This is the strongest filter
 available, and it still could not bring every language down to an acceptable
 junk rate (see 'Languages left on core words' below).
+
+## What the filters also remove
+
+wordfreq writes its words in lower case, with ß as ss and the Greek final ς as σ.
+A lemmatiser that knows *Haus* and *κόσμος* rejects *haus* and *κόσμοσ*, and this
+is the likely reason for two gaps in the committed banks. The German bank holds
+few nouns, all in lower case, and spells six words with ss for ß (*bloss*,
+*einschliesslich*, *heiss*, *schwarzweiss*, *stossen* and *äusserst*). No word in
+the Greek bank ends in ς, so it lacks most masculine nouns and most adjectives,
+whose base form is the masculine.
+
+The stopword lists also hold common content words, such as Russian *человек*
+'person' and *время* 'time' and German *Zeit* 'time' and *Mann* 'man'. Several
+banks therefore lack some of the commonest content words, and the Russian bank
+has no word above Zipf 5.38, where every other bank reaches 5.88 or more.
+
+A study that compares languages by part of speech, by gender or in the highest
+frequency range should not rely on the banks alone. Add the missing words by hand
+under 'Build & manage'.
 
 ## Running it
 

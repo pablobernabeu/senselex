@@ -15,6 +15,12 @@ because it reads the committed `words.js`. Deferred: rebuild the banks with the
 pinned versions, compare with the committed file and add a lock that also
 covers the dependencies' own dependencies.
 
+The word banks lack some kinds of content word: most German nouns, Greek words in
+-ς and, in several languages, some of the commonest words, so that the Russian
+bank stops at Zipf 5.38. `data/README.md` describes the gaps and their likely
+causes. Deferred to the same rebuild, which should restore capitals, ß and final ς
+before the lemma check and use stopword lists that hold function words only.
+
 A study link opens the page's own starter set. A list built or edited in one
 browser reaches other devices only through an exported dataset, the jsPsych
 export or a hosted copy of the page whose starter set has been changed.
@@ -55,6 +61,11 @@ column and a filter change the export formats.
 
 ## Minor
 
+A session that is reopened starts at the first item and not at the first one left
+to answer, so a participant who returns has to press 'Next' through the items
+already done. Deferred: whether to skip them, which also hides them from a
+participant who returns to check an answer, is a matter of design.
+
 The instructions, channel labels and buttons are in English only. Deferred:
 translations need validated wording in each language.
 
@@ -81,9 +92,3 @@ packages in the image. Dependabot proposes the new digest of `node:24-alpine`
 in a weekly pull request (`.github/dependabot.yml`). Deferred: each such pull
 request needs a review and a merge, and its fixes reach users of a released
 image only with the next release.
-
-The trial-level analysis holds the whole file in memory.
-`validation/human_benchmark.mjs` needs about 6 GB of heap
-(`--max-old-space-size=6144`) because it keeps every rating vector for the
-cross-word match. Deferred: a two-pass design could lower that, but the current
-one is verified and runs in a few minutes on an ordinary laptop.
