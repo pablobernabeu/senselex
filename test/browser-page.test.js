@@ -24,9 +24,10 @@ try {
 } catch {}
 
 // Runs `drive` with a fresh browser context, which has its own empty storage, and
-// fails if a page threw an error.
+// fails if a page threw an error. Some waits have no limit of their own, so each
+// test has one, and a test that hangs is named.
 function browserTest(name, drive) {
-  test(name, { skip: chromium ? false : 'Playwright is not installed' }, async (t) => {
+  test(name, { skip: chromium ? false : 'Playwright is not installed', timeout: 120000 }, async (t) => {
     let browser;
     try {
       browser = await chromium.launch();

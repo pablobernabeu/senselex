@@ -88,7 +88,7 @@ jobs:
         # count of skipped tests can be read.
         run: |
           export NODE_PATH="$(npm root --global)"
-          node --test --test-reporter=tap 'test/*.test.js' | tee "$RUNNER_TEMP/test.tap"
+          node --test --test-force-exit --test-reporter=tap 'test/*.test.js' | tee "$RUNNER_TEMP/test.tap"
           grep -qx '# skipped 0' "$RUNNER_TEMP/test.tap" || { echo '::error::a test was skipped'; exit 1; }
 
   docker:
