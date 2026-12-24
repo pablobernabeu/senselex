@@ -460,6 +460,8 @@ browserTest('answers that a crash kept from the disk are put back', async (open)
     assert.equal((await journalled(page)).length, 6);
     await page.evaluate(() => inJournal((store) => { store.openCursor().onsuccess = ({ target: { result } }) => { if (result) { result.update({ ...result.value, at: Date.now() - 2 * 864e5, rec: { ...result.value.rec, ts: result.value.rec.ts - 2 * 864e5 } }); result.continue(); } }; }));
     await crashBackTo(page, earlier.replace(/"ratings":\[.*?\]/, '"ratings":[]'), link);
+    await page.goto(link);
+    await page.waitForFunction(() => !recovering);
     assert.equal((await journalled(page)).length, 6);
     await page.evaluate(() => inJournal((store) => { store.openCursor().onsuccess = ({ target: { result } }) => { if (result) { result.update({ ...result.value, at: Date.now() - 2 * 864e5 }); result.continue(); } }; }));
     await page.goto(link);
@@ -490,10 +492,26 @@ browserTest('a value corrected before a crash is the one submitted', async (open
     await back(page, 1);
     await rate(page, 1, '5');
     await server.plugIn();
-    await crashBackTo(page, earlier, link);
+    // The journal opens late, and the next word is rated before it does.
+    await page.addInitScript(() => {
+      const { open: openNow } = IDBFactory.prototype;
+      IDBFactory.prototype.open = function openLate(...args) {
+        const late = {};
+        setTimeout(() => {
+          const request = openNow.apply(this, args);
+          for (const event of ['onupgradeneeded', 'onsuccess', 'onerror']) request[event] = () => { late.result = request.result; late[event]?.(); };
+        }, 1500);
+        return late;
+      };
+    });
+    await page.evaluate((text) => localStorage.setItem('senselex.dataset.v5', text), earlier);
+    await page.goto(link);
+    await page.click('#c-area button:has-text("Next")');
+    await rate(page, 1, '2');
+    assert.equal(await page.evaluate(() => recovering), true);
     await submitted(page);
-    assert.equal((await stored(page)).ratings[0].dims.touch, 5);
-    assert.deepEqual(server.db.prepare('SELECT * FROM ratings').all().map((r) => JSON.stringify(r).match(/touch\D*(\d)/)[1]), ['5']);
+    assert.deepEqual((await stored(page)).ratings.map((r) => r.dims.touch), [5, 2]);
+    assert.deepEqual(server.db.prepare('SELECT * FROM ratings').all().map((r) => JSON.stringify(r).match(/touch\D*(\d)/)[1]).sort(), ['2', '5']);
   } finally {
     await server.stop();
   }
@@ -545,6 +563,20 @@ browserTest('corrections to imported records survive a crash', async (open) => {
   await crashBackTo(page, earlier, PAGE);
   const { ratings, responses } = await stored(page);
   assert.deepEqual([ratings.map((r) => r.dims.touch), responses.map((r) => r.name)], [[5], ['ura']]);
+});
+
+browserTest('ratings are submitted where the journal never opens', async (open) => {
+  const server = await basqueAtlas();
+  try {
+    const page = await open();
+    await page.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: { open: () => ({}) } }); });
+    await page.goto(studyLink(server));
+    await rate(page, 1);
+    await submitted(page);
+    assert.equal(server.held(), 1);
+  } finally {
+    await server.stop();
+  }
 });
 
 browserTest('a request that is never answered does not hold up the ratings for good', async (open) => {

@@ -124,9 +124,9 @@ the data to move them elsewhere.
 A browser usually gives a page about five million characters of storage, enough
 for some 16,000 ratings on all eleven channels. When a change cannot be stored,
 a warning stays at the top of the page until a save succeeds. Export the dataset
-before closing the page then. The next opening normally puts back the answers given
-since the last successful save, whoever opens the page, but other changes since
-then are in memory only.
+before closing the page then. The next opening puts back the answers given since the
+last successful save, unless the browser refuses the page all storage. Other changes
+since then are in memory only.
 
 Browsers write local storage to disk with a delay, which in Chromium can exceed
 two minutes when the dataset is large. So that a crash does not take the latest
