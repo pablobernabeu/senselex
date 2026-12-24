@@ -390,6 +390,38 @@ browserTest('a rating saved during a submission is sent as soon as that ends', a
   }
 });
 
+browserTest('a connection that returns during a failing attempt starts another at once', async (open) => {
+  const server = await basqueAtlas();
+  try {
+    const page = await open(studyLink(server));
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route('**/v1/sync', async (route) => { await held; await route.abort('connectionrefused'); }, { times: 1 });
+    await rate(page, 1);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    release();
+    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent), null, { timeout: 8000 });
+    assert.equal(server.held(), 1);
+  } finally {
+    await server.stop();
+  }
+});
+
+browserTest('a rating whose time cannot be read does not stop the trial-level file', async (open) => {
+  const page = await open();
+  await page.evaluate(() => {
+    data.ratings = [['r1', 1766570400000], ['r2', '24/12/2025 10:00']].map(([id, ts]) => ({
+      id, ts, language: 'eng', conceptId: 'STONE', word: 'stone', participant: id, dims: { touch: 4 }, source: 'browser',
+    }));
+    save(); refreshSelectors();
+  });
+  await page.click('#tabs button[data-view="explore"]');
+  await page.selectOption('#e-language', 'eng');
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.click('#e-download-long')]);
+  const times = readFileSync(await file.path(), 'utf8').trim().split('\n').slice(1).map((line) => line.split(',')[8]);
+  assert.deepEqual(times, ['2025-12-24T10:00:00.000Z', '']);
+});
+
 browserTest('a tab sends the corrected value of a rating that waits', async (open) => {
   const server = await basqueAtlas();
   try {

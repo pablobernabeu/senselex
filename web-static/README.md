@@ -62,7 +62,8 @@ Prolific's own `PROLIFIC_PID`, `STUDY_ID` and `SESSION_ID` parameters are read
 automatically, and all three are stored with each record. A person keeps one
 Prolific id across studies, so on a study link only the answers given in that
 study count as done. The study is known by its `STUDY_ID` or, without one, by the
-Atlas address. If an Atlas address is added to the link of a study that is
+Atlas address. On a link with neither, every answer that the participant has
+given in that language counts, so add a `STUDY_ID` to it. If an Atlas address is added to the link of a study that is
 already running, the ratings made before stay on the participants' devices,
 because nobody had told the participants that they would be sent, and the
 completion message says so. When the Prolific id

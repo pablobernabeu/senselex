@@ -490,9 +490,12 @@
   // participant that they would leave the device, so they are not sent. Releases up
   // to 0.3.0 kept no address with any rating, so theirs cannot be told apart.
   const keptHere = () => !STUDY.sid ? [] : data.ratings.filter(r=>r.study===STUDY.sid&&!r.atlas&&!r.pending&&r.source==="browser"&&r.participant===$("#c-participant").value.trim()&&!/^0\.([0-2]\.|3\.0$)/.test(r.appVersion||"0.0."));
-  let syncing=false, syncTimer=null;
+  let syncing=false, again=false, syncTimer=null;
   async function flushSync(){
-    if (!STUDY.atlas || syncing) return;
+    if (!STUDY.atlas) return;
+    // A connection that returns while an attempt is still failing starts another.
+    if (syncing){ again=true; return; }
+    again=false;
     refresh();
     const pending = data.ratings.filter(due).slice(0,200);
     if (!pending.length){ renderStudyNote(); return; }
@@ -520,8 +523,9 @@
     } catch {}
     syncing=false; renderStudyNote();
     clearTimeout(syncTimer);
-    // What was saved during the request goes at once. After a failure, the page waits.
-    if (data.ratings.some(due)) syncTimer=setTimeout(flushSync, accepted ? 0 : 15000);
+    // What was saved during the request goes at once. After a failure, the page
+    // waits, unless there was a reason to try again meanwhile.
+    if (data.ratings.some(due)) syncTimer=setTimeout(flushSync, accepted||again ? 0 : 15000);
   }
   function renderStudyNote(){
     const host=$("#c-study"); if (!host) return;
@@ -775,10 +779,12 @@
   // dimension, for archiving and independent reanalysis alongside the norms.
   function downloadLongCsv(){ refresh();
     const code=$("#e-language").value;
+    // An imported record can hold a time that is none. It leaves the cell empty.
+    const timeOf=ts=>{ const time=new Date(ts||NaN); return Number.isNaN(time.getTime()) ? "" : time.toISOString(); };
     const lines=[["participant","language","concept_id","word","dimension","rating","study","session","timestamp","app_version","atlas"].join(",")];
     for (const r of data.ratings){ if (r.language!==code) continue;
       for (const d of ALL){ const v=r.dims[d]; if (typeof v!=="number") continue;
-        lines.push([r.participant,r.language,r.conceptId,r.word,d,v,r.study||"",r.session||"",r.ts?new Date(r.ts).toISOString():"",r.appVersion||"",r.atlas||""].map(csvq).join(",")); } }
+        lines.push([r.participant,r.language,r.conceptId,r.word,d,v,r.study||"",r.session||"",timeOf(r.ts),r.appVersion||"",r.atlas||""].map(csvq).join(",")); } }
     downloadBlob(lines.join("\n")+"\n","text/csv",`senselex-ratings-long-${code}.csv`);
   }
   function downloadBlob(text,type,name){ const b=new Blob([text],{type}); const a=el("a",{href:URL.createObjectURL(b),download:name}); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(a.href); }
