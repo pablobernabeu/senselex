@@ -5,10 +5,11 @@ app loads (`../web-static/words.js`). The words and their features come from
 published lexical resources. These let the study builder draw large,
 frequency-controlled samples for each language. The committed banks hold from
 618 words (German and Italian) to 1,001 (English). A non-English bank starts
-from a frequency list and is curated towards content-word base forms, so that
-the sample a study draws holds ratable words, without prepositions, inflected
-verb forms or names. Some kinds of content word are missing too (see 'What the
-filters also remove' below).
+from a frequency list and is curated towards the base forms of content words.
+Some other words remain, such as prepositions (*trotz*), participles
+(*gefunden*) and names (*Bordeaux*) in the German bank, so check a list drawn
+from a bank before using it. Some kinds of content word are missing too (see
+'What the filters also remove' below).
 
 ## Sources
 

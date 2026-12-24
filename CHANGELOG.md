@@ -12,16 +12,25 @@ reason.
 
 ### Upgrading from 0.3.0
 
-- A dataset stored in a browser by 0.3.0 opens as before. A returning
-  participant on a study link without a `STUDY_ID` is asked again for words
-  rated under 0.3.0, because those ratings do not say which Atlas they went to.
+- A dataset stored in a browser by 0.3.0 opens as before. On a study link with an
+  Atlas address but no `STUDY_ID`, a returning participant whose ratings 0.3.0 had
+  all submitted is asked for the same words again, because those ratings do not say
+  which Atlas they went to. The Atlas then holds two ratings of a word from one person, so let
+  running studies of this kind finish before upgrading the page.
 - The Atlas does not start when `PORT`, `SENSELEX_MAX_BODY_BYTES`,
   `SENSELEX_RATE_WINDOW_MS`, `SENSELEX_RATE_MAX` or `SENSELEX_MAX_PAGE_SIZE` is
-  anything but a whole number in digits. It read `1e6` as 1 and `60s` as 60.
+  anything but a whole number in digits. It read `1e6` as 1 and `60s` as 60. All
+  must be at least 1, except that `PORT` and `SENSELEX_RATE_WINDOW_MS` may be 0. A
+  window of 0 turns the rate limit off, as before.
 - Codability can change where two participants typed the same name with
-  differently composed accents, or typed `constructor` (see 'Fixed').
+  differently composed accents, typed `constructor` or left the name blank (see
+  'Fixed'). The mean length in characters is now counted in Unicode's composed form
+  (NFC), so it can also change for any name stored in another form.
+  The Atlas refuses a blank name, so a 0.3.0 field client that has queued one
+  cannot sync until that response is taken out.
 - Records made on a study link with an Atlas address have a new field, `atlas`,
-  and naming skips have `cue`.
+  which is also a new last column of the trial-level CSV, and naming skips have
+  `cue`.
 
 ### Fixed
 
@@ -34,6 +43,11 @@ In the browser edition:
   bank.
 - Two tabs of the browser edition no longer erase each other's data. Each change
   first takes in what other tabs have stored.
+- A crash of the browser no longer takes the latest answers along. Browsers write
+  the page's storage to disk with a delay. When Chromium was killed during a
+  session with a rating every second, it lost up to 44 of 50 ratings. The page now
+  also writes each answer to a journal in IndexedDB, at once, and puts back what
+  is missing when it is next opened in that browser.
 - A failed save, for example when the browser's storage is full, is reported on
   every tab until a save succeeds. The warning appeared for a few seconds on
   'Build & manage' only, and an import that was not stored reported success.
@@ -41,11 +55,25 @@ In the browser edition:
   browser edition, the exported experiment and the jsPsych plugin. All three
   dropped a value outside 0 to 5 and stored a blank, which means 'not judged',
   and accepted values between half points. The plugin is version 2.0.2.
-- A study link counts only the answers given in its own study. A person who had
-  taken part in an earlier study in the same browser and language was told at
-  once that every item was complete, and nothing was sent.
+- A study link with a `STUDY_ID` or an Atlas address counts only the answers given
+  in its own study. A person who had taken part in an earlier study in the same
+  browser and language was told at once that every item was complete, and nothing
+  was sent.
 - Ratings waiting for the Atlas of one study are no longer sent to that of
   another whose link is opened next.
+- The page no longer says that all ratings have been submitted when some were made
+  before the link of the study named an Atlas. It says that these are stored on
+  the device only, because the participant had not been told that they would be
+  sent.
+- A rating saved while others are being submitted is sent as soon as that ends. It
+  waited 15 seconds, and a participant who left meanwhile took it along. So did
+  the ratings waiting when the connection returned during a failing attempt.
+- A second tab no longer submits the old value of a rating corrected before it was
+  sent.
+- A double press on 'Don't know this word' or 'No name given' marks one word. It
+  marked the next one too, which nobody had read. The exported experiment and the
+  jsPsych plugin had the same fault.
+- An item answered in one tab can no longer be recorded as unknown in another.
 - The message at the end of a study link's session is updated when the last
   ratings arrive or are refused. It kept saying that they were still being
   submitted.
@@ -57,10 +85,15 @@ In the browser edition:
   times in the exports show the order in which a participant rated. A new
   participant code starts at the first item instead of where the last person
   stopped.
-- 'Import dataset (JSON)' checks every record first and refuses the file, saying
-  why, if one cannot be used. Such a file could leave the page unable to open
-  or put values off the scale into the norms. A browser left in that state opens
-  again.
+- 'Import dataset (JSON)' checks every record, leaves out those that the page
+  cannot use and says how many and why. One such record could leave the page
+  unable to open or put values off the scale into the norms. A browser left in
+  that state opens again. A participant code given as a number is read as text,
+  and a record that a file holds twice comes in once.
+- A warning under 'Build & manage' stays until the next message. It vanished after
+  a few seconds.
+- In Explore, a naming response imported without a cue counts with the others of
+  its concept when only one cue is known for it.
 - Explore, the CSV downloads and both exports include what other tabs have
   saved, and the first save after a failed one keeps it.
 - Unsaved entries are kept when the browser announces its voices late. The item
@@ -78,19 +111,23 @@ In the Atlas and the field client:
 - A database that is locked, full or read-only gives an error `500` instead of
   ending the server.
 - The CSV export reads the norms in one query. It took a time that grew with the
-  square of the number of words, about 40 seconds for 8,000 words, and the
-  server answered nothing else meanwhile.
+  square of the number of words, and the server answered nothing else
+  meanwhile.
 - A request body that is not valid UTF-8 is refused with `400`. Each of its
   accented letters was stored as the same replacement character.
 - An oversized body sent in chunks is answered with `413`, not cut off.
 - Stopping the server closes the database, so that the database file alone holds
-  all the data. The latest could be left in the file ending in `-wal`.
+  all the data. The latest could be left in the file ending in `-wal`. An upload
+  that has stalled holds up the stop for three seconds at most.
+- A naming response whose name is blank is refused with `422`, and one already
+  stored no longer counts. It counted as a name of its own and lowered the
+  agreement of its concept.
 - Naming responses that differ only in how Unicode composes an accent count as
   one name, and the name `constructor` no longer leaves the agreement of its
   concept blank. Both hold in the browser edition too.
 - The field client no longer drops a naming response that has the same `clientId`
-  as a rating already sent. It halves a batch that the server finds too large,
-  and it replaces an empty `clientId` with a generated one.
+  as a rating already sent, however far apart the two are in the queue. It halves a
+  batch that the server finds too large, and it replaces an empty `clientId` with a generated one.
 - `length` in a naming response may be up to 256, the most words that a name can
   hold. The field client could queue a response that the server then refused.
 - Once other origins are allowed, every answer carries `Vary: Origin`, so that a
@@ -121,8 +158,11 @@ In the validation:
   copy overwrote the first. With the rule that the published rater counts
   follow, the first copy counts for perception and both for action, and the
   published means are reproduced for 39,681 of 39,707 words instead of 39,617.
-  Only the 26 words whose action means belong to another word still differ. No
-  word of the simulated panel is concerned, so no result of the panel changes.
+  Only the 26 words whose action means belong to another word still differ. The
+  estimated reliabilities of Study 2 move by less than .001, and the direct
+  checks beside them by up to .013. The number of raters needed for .80 and .90
+  stays the same on every channel. No word of the simulated panel is concerned, so
+  no result of the panel changes.
 
 ### Added
 
@@ -131,12 +171,16 @@ In the validation:
   browser, and compares the ratings stored, exported and received with those
   entered. `npm run sessions` writes the comparison to
   `validation/browser-sessions-results.json`.
+- `npm run crash` kills the three browsers during a rating session, opens them
+  again and writes the number of ratings lost to
+  `validation/browser-crash-results.json`.
 - `validation/human_sensitivity.mjs` repeats Study 2 with Spearman's ρ, for the
   derived measures, for abstract and concrete words and with each rater's own
-  level taken off, and sets the simulated panel beside groups of people.
+  level taken off, sets the simulated panel beside groups of people and repeats
+  the correction for attenuation in Spearman's ρ.
   `validation/criterion.mjs` adds intervals for the corrected correlations and
   the reduction of the gap, Cohen's κ for the dominant modality and the number
-  of people the panel is worth. No figure reported before changes.
+  of people the panel is worth. These additions change no figure reported before.
 
 ### Changed
 

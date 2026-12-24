@@ -38,8 +38,9 @@ holds up the whole batch it is in and the batches after it, from a study link
 and from the field client. Deferred: setting aside only the refused records
 needs the server to name them in a form that a client can read.
 
-A rating changed after it has been submitted is corrected on the device only.
-The Atlas keeps the first value, and the page does not say so. Deferred: sending
+A rating changed after it has reached the Atlas is corrected on the device only,
+even if the page still counts it as waiting because the answer was lost. The
+Atlas keeps the first value, and the page does not say so. Deferred: sending
 corrections needs a rule for revisions in the Atlas.
 
 The Atlas has no export of individual ratings or naming responses, only of
