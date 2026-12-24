@@ -22,10 +22,11 @@
 //    changes.
 //
 // 5. THE PANEL'S COMPARISONS. Agreement between two groups of people beside the
-//    panel's agreement with one of them; the reliability of the human means among
-//    the words that the panel rated zero; how often as many people as there were
-//    simulated raters would all answer zero; and the reduction of the agreement gap
-//    with the reliabilities estimated anew in every resample.
+//    panel's agreement with one of them, on the derived measures and on every
+//    channel; the reliability of the human means among the words that the panel
+//    rated zero; how often as many people as there were simulated raters would all
+//    answer zero; and the reduction of the agreement gap with the reliabilities
+//    estimated anew in every resample, in Pearson's r and in Spearman's rho.
 //
 // Run from the repository root, after human_benchmark.mjs:
 //   node validation/human_sensitivity.mjs
@@ -195,9 +196,14 @@ const concretenessOf = new Map(windowShim.SENSELEX_WORDBANK.banks.eng.words
 // The mean correlation between two groups over a fixed set of random splits, for
 // any selection of the words, given by position. The splits are drawn once, so a
 // bootstrap over words costs only the correlations.
-function splitHalfOver(byWord, k, splits, seed) {
+function splitHalfOver(byWord, k, splits, seed, coefficient = pearson) {
   const rand = mulberry32(seed);
   const groups = Array.from({ length: splits }, () => twoGroupMeans(byWord, k, rand).map((g) => Float64Array.from(g)));
+  if (coefficient === pearson) return meanCorrelation(groups);
+  return (positions) => mean(groups.map(([a, b]) => coefficient(positions.map((i) => a[i]), positions.map((i) => b[i]))));
+}
+// Pearson's r between the two arrays of each pair, averaged over the pairs.
+function meanCorrelation(groups) {
   return (positions) => {
     const n = positions.length;
     let total = 0;
@@ -206,7 +212,7 @@ function splitHalfOver(byWord, k, splits, seed) {
       for (const i of positions) { const x = a[i]; const y = b[i]; sa += x; sb += y; saa += x * x; sbb += y * y; sab += x * y; }
       total += (sab - (sa * sb) / n) / Math.sqrt((saa - (sa * sa) / n) * (sbb - (sb * sb) / n));
     }
-    return total / splits;
+    return total / groups.length;
   };
 }
 
@@ -312,6 +318,7 @@ const raterLevel = perChannel((d) => {
 
 // Agreement on the derived measures between two groups of eight people, and
 // between the simulated panel and the second group, on the same words and splits.
+// The intervals of the differences come from resampling the words.
 process.stdout.write('The panel beside a second group of people...\n');
 const panelBesidePeople = (() => {
   const words = sample.map((i) => i.word).filter((w) => vectorsOf.Perception.get(w.toUpperCase()).length >= 2 * HALF);
@@ -321,17 +328,68 @@ const panelBesidePeople = (() => {
   const summary = (pairs) => ({ ...dominance(pairs), ...Object.fromEntries(MEASURES.map((m) => [m, correlate(pairs, m)])) });
   const draws = Array.from({ length: splits }, () => twoGroupsDerived(words.map((w) => w.toUpperCase()), HALF, rand));
   const averaged = (f) => { let i = 0; return averageOver(splits, () => f(draws[i++])); };
+
+  const withSecondGroup = (first, m) => meanCorrelation(draws.map((pairs) => [
+    Float64Array.from(pairs, ([a], i) => first(a, i)[m]), Float64Array.from(pairs, ([, b]) => b[m]),
+  ]));
+  const people = (a) => a;
+  const simulated = (_, i) => panel[i];
+  const correlations = Object.fromEntries(MEASURES.map((m) => [m, [withSecondGroup(simulated, m), withSecondGroup(people, m)]]));
+  // The share of the words given by position on which both have a dominant modality
+  // and it is the same one.
+  const sameModality = (first) => {
+    const matches = draws.map((pairs) => pairs.map(([a, b], i) => {
+      const one = first(a, i).dominant;
+      return one && b.dominant ? Number(one === b.dominant) : null;
+    }));
+    return (positions) => mean(matches.map((row) => {
+      let both = 0; let same = 0;
+      for (const i of positions) if (row[i] !== null) { both += 1; same += row[i]; }
+      return same / both;
+    }));
+  };
+  const modality = [sameModality(simulated), sameModality(people)];
+  const { summary: panelMinusPeople } = jointBootstrap(words.map((_, i) => i), (positions) => ({
+    agreement: modality[0](positions) - modality[1](positions),
+    ...Object.fromEntries(MEASURES.map((m) => [m, correlations[m][0](positions) - correlations[m][1](positions)])),
+  }), { resamples: RESAMPLES });
+
+  // The same comparison on every channel, in both coefficients.
+  const byChannel = perChannel((d) => {
+    const rated = sample.map((i) => i.word).filter((w) => ratingsOf(w.toUpperCase(), d).length >= 2 * HALF);
+    const ratings = rated.map((w) => ratingsOf(w.toUpperCase(), d));
+    const panelMeans = rated.map((w) => machineMean.get(w)[d]);
+    const generator = mulberry32(SEED);
+    const v = averageOver(splits, () => {
+      const [a, b] = twoGroupMeans(ratings, HALF, generator);
+      return { r: pearson(a, b), rho: spearman(a, b), panelR: pearson(panelMeans, b), panelRho: spearman(panelMeans, b) };
+    });
+    return {
+      words: rated.length,
+      peopleWithPeople: { pearson: v.r, spearman: v.rho },
+      panelWithPeople: { pearson: v.panelR, spearman: v.panelRho },
+    };
+  });
   return {
     words: words.length,
     halfSize: HALF,
     splits,
     peopleWithPeople: averaged((pairs) => summary(pairs)),
     panelWithPeople: averaged((pairs) => summary(pairs.map(([, b], i) => [panel[i], b]))),
+    panelMinusPeople,
+    byChannel,
   };
 })();
 for (const k of ['peopleWithPeople', 'panelWithPeople']) {
   const v = panelBesidePeople[k];
   process.stdout.write(`  ${k}: dominant ${v.agreement.toFixed(3)} (kappa ${v.kappa.toFixed(3)}), maximum strength r = ${v.maximumPerceptualStrength.toFixed(3)}, exclusivity r = ${v.modalityExclusivity.toFixed(3)}\n`);
+}
+for (const [k, { estimate, ci }] of Object.entries(panelBesidePeople.panelMinusPeople)) {
+  process.stdout.write(`  panel minus people, ${k}: ${estimate.toFixed(3)} [${ci.map((v) => v.toFixed(3)).join(', ')}]\n`);
+}
+for (const [d, v] of Object.entries(panelBesidePeople.byChannel)) {
+  const pair = ({ pearson: r, spearman: rho }) => `r = ${r.toFixed(3)}, rho = ${rho.toFixed(3)}`;
+  process.stdout.write(`  ${d.padEnd(14)} people with people ${pair(v.peopleWithPeople)}; panel with people ${pair(v.panelWithPeople)}\n`);
 }
 
 // The human means among the words whose panel mean is zero on a channel.
@@ -375,11 +433,13 @@ process.stdout.write(`  unanimous zeros: panel ${zerosAtPanelSize.machine.toFixe
 // full-sample values within its bootstrap. Here each resample of the 246 new words
 // also estimates both reliabilities anew, on the resampled words that both panels
 // rated at least twelve times, as in the main analysis. The splits are drawn once.
+// Under rankOrder, the observed correlations and the reliabilities are Spearman's
+// rho, as in H1. The Spearman-Brown formula holds for ranks only roughly.
 process.stdout.write('The reduction of the agreement gap, with reliabilities estimated anew...\n');
 const gapReduction = (() => {
   const words = sample.filter((i) => i.set === 'confirmatory').map((i) => i.word);
   const benchmark = read('human-benchmark-results.json').humanReliabilityOnConfirmatoryWords;
-  const channel = perChannel((d) => {
+  const channelFor = (coefficient) => perChannel((d) => {
     const human = words.map((w) => ratingsOf(w.toUpperCase(), d));
     const simulated = words.map((w) => machine.get(w).map((v) => v[d]).filter((x) => typeof x === 'number'));
     const eligible = new Set(benchmark[d].wordSet);
@@ -390,27 +450,32 @@ const gapReduction = (() => {
       y: words.map((w) => published.get(w.toUpperCase())[d]),
       raters: { human: human.map((r) => r.length), machine: simulated.map((r) => r.length) },
       position: words.map((w) => position.get(w) ?? -1),
-      halves: { human: splitHalfOver(pick(human), 6, SPLITS, SEED), machine: splitHalfOver(pick(simulated), 6, SPLITS, SEED) },
+      halves: {
+        human: splitHalfOver(pick(human), 6, SPLITS, SEED, coefficient),
+        machine: splitHalfOver(pick(simulated), 6, SPLITS, SEED, coefficient),
+      },
     };
   });
   const gap = (values) => mean(PERCEPTUAL_DIMENSIONS.map((d) => values[d])) - mean(ACTION_DIMENSIONS.map((d) => values[d]));
-  const { summary } = jointBootstrap(words.map((_, i) => i), (rows) => {
+  const reduction = (coefficient, channel = channelFor(coefficient)) => jointBootstrap(words.map((_, i) => i), (rows) => {
     const observed = {};
     const corrected = {};
     for (const d of ALL_DIMENSIONS) {
       const c = channel[d];
       const positions = rows.map((i) => c.position[i]).filter((i) => i >= 0);
       const reliability = (who) => reliabilityOfMeans(singleRaterFrom(c.halves[who](positions), 6), rows.map((i) => c.raters[who][i])).reliability;
-      observed[d] = pearson(rows.map((i) => c.x[i]), rows.map((i) => c.y[i]));
+      observed[d] = coefficient(rows.map((i) => c.x[i]), rows.map((i) => c.y[i]));
       corrected[d] = disattenuate(observed[d], reliability('machine'), reliability('human'));
     }
     return { uncorrected: gap(observed), corrected: gap(corrected), reduction: gap(observed) - gap(corrected) };
-  }, { resamples: RESAMPLES });
-  return { splits: SPLITS, ...summary };
+  }, { resamples: RESAMPLES }).summary;
+  return { splits: SPLITS, ...reduction(pearson), rankOrder: reduction(spearman) };
 })();
-for (const k of ['uncorrected', 'corrected', 'reduction']) {
-  const { estimate, ci } = gapReduction[k];
-  process.stdout.write(`  ${k} ${estimate.toFixed(3)} [${ci.map((v) => v.toFixed(3)).join(', ')}]\n`);
+for (const [name, result] of [["Pearson's r", gapReduction], ["Spearman's rho", gapReduction.rankOrder]]) {
+  for (const k of ['uncorrected', 'corrected', 'reduction']) {
+    const { estimate, ci } = result[k];
+    process.stdout.write(`  ${name}: ${k} ${estimate.toFixed(3)} [${ci.map((v) => v.toFixed(3)).join(', ')}]\n`);
+  }
 }
 
 writeFileSync(resolve(here, 'human-sensitivity-results.json'), `${JSON.stringify({

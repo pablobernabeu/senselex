@@ -1036,6 +1036,155 @@
       "kappa": 0.548976330087931,
       "maximumPerceptualStrength": 0.6637332463440561,
       "modalityExclusivity": 0.38630188595271675
+    },
+    "panelMinusPeople": {
+      "agreement": {
+        "estimate": -0.03569721115537816,
+        "ci": [
+          -0.07225099601593588,
+          0.00033864541832606676
+        ],
+        "resamples": 2000
+      },
+      "maximumPerceptualStrength": {
+        "estimate": 0.10002431258452471,
+        "ci": [
+          0.05953893478825456,
+          0.13973253789889473
+        ],
+        "resamples": 2000
+      },
+      "modalityExclusivity": {
+        "estimate": -0.18357519926019433,
+        "ci": [
+          -0.282082159915653,
+          -0.08993938069094431
+        ],
+        "resamples": 2000
+      }
+    },
+    "byChannel": {
+      "touch": {
+        "words": 251,
+        "peopleWithPeople": {
+          "pearson": 0.7452830812416354,
+          "spearman": 0.6448506990839437
+        },
+        "panelWithPeople": {
+          "pearson": 0.7669328702376066,
+          "spearman": 0.7080333106435432
+        }
+      },
+      "hearing": {
+        "words": 251,
+        "peopleWithPeople": {
+          "pearson": 0.7412102727596257,
+          "spearman": 0.7067135024524841
+        },
+        "panelWithPeople": {
+          "pearson": 0.6917329756363476,
+          "spearman": 0.6589000223054537
+        }
+      },
+      "smell": {
+        "words": 251,
+        "peopleWithPeople": {
+          "pearson": 0.7883775896277793,
+          "spearman": 0.5049277514802007
+        },
+        "panelWithPeople": {
+          "pearson": 0.7106340347855244,
+          "spearman": 0.5265969244742379
+        }
+      },
+      "taste": {
+        "words": 251,
+        "peopleWithPeople": {
+          "pearson": 0.8361108139479019,
+          "spearman": 0.42959285213688536
+        },
+        "panelWithPeople": {
+          "pearson": 0.7576560884210906,
+          "spearman": 0.4655931901566238
+        }
+      },
+      "vision": {
+        "words": 251,
+        "peopleWithPeople": {
+          "pearson": 0.6350354713784884,
+          "spearman": 0.6312368758488037
+        },
+        "panelWithPeople": {
+          "pearson": 0.6966204043854516,
+          "spearman": 0.706632004675553
+        }
+      },
+      "interoception": {
+        "words": 251,
+        "peopleWithPeople": {
+          "pearson": 0.6855561894837287,
+          "spearman": 0.6153841971378082
+        },
+        "panelWithPeople": {
+          "pearson": 0.6421037540701857,
+          "spearman": 0.5941501145884872
+        }
+      },
+      "mouth_throat": {
+        "words": 280,
+        "peopleWithPeople": {
+          "pearson": 0.6590500573082647,
+          "spearman": 0.6252013479879571
+        },
+        "panelWithPeople": {
+          "pearson": 0.691331824014173,
+          "spearman": 0.6216447412756085
+        }
+      },
+      "hand_arm": {
+        "words": 280,
+        "peopleWithPeople": {
+          "pearson": 0.5781116267733399,
+          "spearman": 0.5392289779476563
+        },
+        "panelWithPeople": {
+          "pearson": 0.6316039444806486,
+          "spearman": 0.578812550360785
+        }
+      },
+      "foot_leg": {
+        "words": 280,
+        "peopleWithPeople": {
+          "pearson": 0.6115203270748288,
+          "spearman": 0.5242452683232313
+        },
+        "panelWithPeople": {
+          "pearson": 0.6386173824467722,
+          "spearman": 0.5756463956990199
+        }
+      },
+      "head": {
+        "words": 280,
+        "peopleWithPeople": {
+          "pearson": 0.4262289150779061,
+          "spearman": 0.4016454188260839
+        },
+        "panelWithPeople": {
+          "pearson": 0.456756310599499,
+          "spearman": 0.4473525359876704
+        }
+      },
+      "torso": {
+        "words": 280,
+        "peopleWithPeople": {
+          "pearson": 0.5497622837585445,
+          "spearman": 0.43193528530601655
+        },
+        "panelWithPeople": {
+          "pearson": 0.5598861592558991,
+          "spearman": 0.46557888233134226
+        }
+      }
     }
   },
   "amongPanelZeros": {
@@ -1147,6 +1296,32 @@
         0.06722034745953531
       ],
       "resamples": 2000
+    },
+    "rankOrder": {
+      "uncorrected": {
+        "estimate": 0.024190197814740966,
+        "ci": [
+          -0.031444504112415395,
+          0.0797187431284413
+        ],
+        "resamples": 2000
+      },
+      "corrected": {
+        "estimate": -0.013935264039869666,
+        "ci": [
+          -0.07937621511034576,
+          0.05086865816887809
+        ],
+        "resamples": 2000
+      },
+      "reduction": {
+        "estimate": 0.03812546185461063,
+        "ci": [
+          0.015123109360967946,
+          0.06477513252614364
+        ],
+        "resamples": 2000
+      }
     }
   }
 }
