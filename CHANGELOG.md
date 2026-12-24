@@ -45,7 +45,7 @@ In the browser edition:
   first takes in what other tabs have stored.
 - A crash of the browser no longer takes the latest answers along. Browsers write
   the page's storage to disk with a delay. When Chromium was killed during a
-  session with a rating every second, it lost up to 44 of 50 ratings. The page now
+  session with a rating every second, it lost up to 47 of 50 ratings. The page now
   also writes each answer to a journal in IndexedDB, at once, and puts back what
   is missing when it is next opened in that browser.
 - A submission that the server never answers ends after two minutes and is tried

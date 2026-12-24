@@ -8,13 +8,14 @@
 // IndexedDB, which goes there at once. Every run is made with the journal and
 // without it, by hiding IndexedDB from the page.
 //
-// Each of three browsers is killed at four moments. The loss depends on the moment,
-// since a browser writes to disk at intervals, and may depend on the size of the
-// dataset, since the page stores it as one value. The study link names no Atlas, so
+// Each of three browsers is killed at four moments, from 1,000 down to 50
+// milliseconds after the last rating. The loss depends on the moment, since a
+// browser writes to disk at intervals, and may depend on the size of the dataset,
+// since the page stores it as one value. The study link names no Atlas, so
 // nothing leaves the device. The ratings are made up.
 //
 // Run from the repository root, with Playwright and its browsers installed:
-//   node validation/browser_crash.mjs            (all three browsers, about 5 minutes)
+//   node validation/browser_crash.mjs            (all three browsers, about 10 minutes)
 //   node validation/browser_crash.mjs firefox    (one of them, results on screen only)
 // Writes validation/browser-crash-results.json. The counts depend on timing and
 // differ a little from run to run, so npm run verify leaves this file out.
@@ -30,8 +31,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const playwright = createRequire(import.meta.url)('playwright');
-// Words of the English bank added to the starter set, and seconds of rating.
-const RUNS = [[100, 30], [100, 50], [100, 90], [500, 110]];
+// Words of the English bank added to the starter set, seconds of rating, and the
+// milliseconds from the last rating to the kill.
+const RUNS = [[100, 30, 1000], [100, 50, 500], [100, 90, 250], [500, 110, 50]];
 const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 const TYPES = { 'index.html': 'text/html; charset=utf-8', 'words.js': 'text/javascript; charset=utf-8' };
@@ -44,15 +46,24 @@ const host = http.createServer((request, response) => {
 await new Promise((done) => { host.listen(0, '127.0.0.1', done); });
 const link = `http://127.0.0.1:${host.address().port}/?lang=eng&task=rating&PROLIFIC_PID=P1`;
 
-// The processes whose command line names the profile, which only this run uses.
+// The processes whose command line names the profile, which only this run uses, and
+// all that they started, the last started first. WebKit's storage is written by a
+// process whose own command line does not name the profile, and which would
+// otherwise outlive the kill for long enough to write what was waiting. Windows
+// gives the number of a process that has ended to a new one, so a process counts as
+// started by another only if it is the younger of the two.
 function processesOf(profile) {
-  const name = basename(profile);
-  if (process.platform === 'win32') {
-    const query = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${name}*' -and $_.ProcessId -ne $PID } | ForEach-Object { $_.ProcessId }`;
-    return execFileSync('powershell', ['-NoProfile', '-Command', query], { encoding: 'utf8' }).split(/\s+/).filter(Boolean).map(Number);
-  }
-  return execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' }).split('\n')
-    .filter((line) => line.includes(name)).map((line) => Number.parseInt(line, 10));
+  const windows = process.platform === 'win32';
+  const list = windows
+    ? execFileSync('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CreationDate } | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate.Ticks) $($_.CommandLine)" }'], { encoding: 'utf8', maxBuffer: 1e8 })
+    : execFileSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8', maxBuffer: 1e8 });
+  const line = windows ? /^\s*(\d+)\s+(\d+)\s+(\d+)\s*(.*)$/ : /^\s*(\d+)\s+(\d+)()\s*(.*)$/;
+  const all = list.split(/\r?\n/).map((text) => line.exec(text)).filter(Boolean)
+    .map(([, pid, parent, start, command]) => ({ pid: Number(pid), parent: Number(parent), start: BigInt(start || 0), command }));
+  const found = new Set(all.filter((p) => p.command.includes(basename(profile))));
+  for (const p of found) for (const q of all) if (q.parent === p.pid && q.start >= p.start) found.add(q);
+  if (!found.size) throw new Error('The processes of the browser were not found');
+  return [...found].reverse().map((p) => p.pid);
 }
 
 const stored = (page) => page.evaluate(() => {
@@ -60,13 +71,13 @@ const stored = (page) => page.evaluate(() => {
   return { characters: text?.length ?? 0, ratings: text ? JSON.parse(text).ratings.map((r) => r.word) : [] };
 });
 
-async function crash(name, extraWords, seconds, journal) {
+async function crash(name, extraWords, seconds, delay, journal) {
   const profile = mkdtempSync(join(tmpdir(), 'senselex-crash-'));
   const open = async () => {
     const context = await playwright[name].launchPersistentContext(profile);
     if (!journal) await context.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { value: undefined }); });
     const page = context.pages()[0] ?? await context.newPage();
-    await page.goto(link);
+    await page.goto(link, { timeout: 120000 });
     return { context, page };
   };
   // The words are prepared in a session of their own, which ends normally.
@@ -91,9 +102,10 @@ async function crash(name, extraWords, seconds, journal) {
       document.querySelector('#c-area button.act').click();
     });
     lastSaved = Date.now();
-    await pause(Math.max(0, started + (i + 1) * 1000 - Date.now()));
+    if (i < seconds - 1) await pause(Math.max(0, started + (i + 1) * 1000 - Date.now()));
   }
   const before = await stored(page);
+  await pause(Math.max(0, lastSaved + delay - Date.now()));
   const died = context.waitForEvent('close', { timeout: 10000 });
   const lastRatingToKill = Date.now() - lastSaved;
   for (const pid of targets) { try { process.kill(pid, 'SIGKILL'); } catch {} }
@@ -128,13 +140,11 @@ for (const name of names) {
   versions[name] = browser.version();
   await browser.close();
 }
-// The browsers and the two conditions run side by side, the four runs of each one
-// after the other.
-const series = names.flatMap((name) => [true, false].map((journal) => [name, journal]));
-const results = (await Promise.all(series.map(async ([name, journal]) => {
+// The browsers run side by side, and the runs of each one after the other.
+const results = (await Promise.all(names.map(async (name) => {
   const own = [];
-  for (const [extraWords, seconds] of RUNS) {
-    const result = await crash(name, extraWords, seconds, journal);
+  for (const journal of [true, false]) for (const [extraWords, seconds, delay] of RUNS) {
+    const result = await crash(name, extraWords, seconds, delay, journal);
     own.push(result);
     process.stdout.write(`${name}, ${journal ? 'with' : 'without'} the journal, ${extraWords} words added, killed after ${seconds} s: ${result.lost} of ${result.saved} ratings lost, killed ${result.lastRatingToKill} ms after the last\n`);
   }

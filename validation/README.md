@@ -255,10 +255,10 @@ meaning as above.
 | `derivedMeasures` | the same for the measures derived from the six perceptual means, over `words` of the lexicon. For `maximumPerceptualStrength` and `modalityExclusivity`: `pearson` and `spearman`, the raters and reliability that `pearson` implies, and `empiricalCheck` as in `designTable`, since the Spearman–Brown formula holds only roughly for a measure that is not a mean. For `dominantModality`: the proportion of words on which the two groups name the same one (`agreement`), the proportion expected by `chance` and Cohen's `kappa`, over the words for which both have one. `overstatement.byPanelSize`: by how much the mean of each measure from 3, 5, 8 or 12 people exceeds its true value. A word's known raters (`medianRaters` of them) stand for the population: the people are drawn from them with replacement, and the measure from all of them is the truth |
 | `concreteness` | reliability in the suite's English bank, over the words with at least sixteen known ratings: the `wholeBank` and its `abstract`, `middle` and `concrete` thirds, cut at `cutoffsPerception` and `cutoffsAction` on the scale of 1 to 5. Each interval (`ratersFor80Ci`, `reliabilityAt20Ci`) is a 95% percentile interval over `resamples` bootstrap resamples of the words |
 | `raterLevel.byChannel.<channel>` | the variance of the ratings divided into that between words (`word`), between raters in their overall level (`rater`) and the rest (`residual`), over the words of the lexicon with two or more known ratings, without the ten words that every Lancaster list shared. `words`, `raters` (a rater is one person's pass through one list), `ratings` and `linkedSets` (sets of words and raters that share none with the others) give the size. `raterShareWithinWords`: the share of the variation among a word's ratings that is due to the raters' levels, and `panelRaterShareWithinWords` the same for the simulated panel, on its 300 words. `r1DifferentRaters` and `ratersFor80DifferentRaters`: different people rate each word, as in the Lancaster collection. `r1SameRaters` and `ratersFor80SameRaters`: the same people rate every word, so their levels cancel. `groupsOfTen`: the correlation between the means of two groups of ten people as rated (`raw`) and after subtracting from each rating the person's mean over the other words of the list (`centred`), over the `words` with at least twenty known ratings |
-| `panelBesidePeople` | on the `words` of the 300 with at least sixteen known perception ratings, the agreement on dominant modality (`agreement`, `chance`, `kappa`) and the correlations on the two other derived measures between one group of eight people and a second (`peopleWithPeople`), and between the simulated panel and that second group (`panelWithPeople`). `panelMinusPeople`: the second set minus the first, with 95% percentile intervals from resampling the words. `byChannel`: the same two correlations on each channel, in Pearson's r and Spearman's rho, over the `words` with at least sixteen known ratings on it |
+| `panelBesidePeople` | on the `words` of the 300 with at least sixteen known perception ratings, the agreement on dominant modality (`agreement`, `chance`, `kappa`) and the correlations on the two other derived measures between one group of eight people and a second (`peopleWithPeople`), and between the simulated panel and that second group (`panelWithPeople`). `panelMinusPeople`: the second set minus the first, with 95% percentile intervals from resampling the words, the draws of the groups held fixed. `byChannel`: the same two correlations on each channel, in Pearson's r and Spearman's rho, over the `words` with at least sixteen known ratings on it |
 | `amongPanelZeros.<channel>` | the reliability of the human means among the `words` of the 300 whose panel mean on the channel is 0: `r1` from halves of six, over the `wordsWithTwelve` known ratings or more, and `reliabilityOfPublishedMeans` at the harmonic mean number of raters (`harmonicRaters`). Both reliabilities are null where fewer than ten words qualify |
 | `zerosAtPanelSize` | over the word–channel pairs with at least as many people as simulated raters (`cellsWithEnoughPeople` of `cells`): how often every simulated rater answered 0 (`machine`), how often every person did (`allPeople`) and how often as many people as there were simulated raters, drawn at random, would all have done so (`peopleAtPanelSize`, an exact probability) |
-| `gapReduction` | H1b with both reliabilities estimated anew in every resample: the difference between the perceptual and action channels in Pearson's r (`uncorrected`), the same once corrected for attenuation (`corrected`) and the `reduction` from one to the other. `rankOrder`: the same three in Spearman's rho, with the reliabilities in rho as well. The Spearman–Brown formula, and therefore the correction, is only approximate for ranks |
+| `gapReduction` | H1b with both reliabilities estimated anew in every resample: the difference between the perceptual and action channels in Pearson's r (`uncorrected`), the same once corrected for attenuation (`corrected`) and the `reduction` from one to the other. `rankOrder`: the same three in Spearman's rho, with the reliabilities in rho as well. The Spearman–Brown formula, and therefore the correction, is only approximate for ranks. `byHalfSize`: the corrected gap and the reduction with the human reliabilities estimated from halves of 4, 6 and 8 raters in `halfSizeSplits` random splits, over the new words with at least sixteen known ratings on the channel. These figures come from fewer words than the main ones and are to be compared with each other. In Pearson's r they hardly depend on the size of the halves. In Spearman's rho the reduction falls as the halves grow, so `rankOrder.reduction` is more likely too large than too small |
 
 `criterion-results.json`, from `criterion.mjs`:
 
@@ -321,21 +321,22 @@ session, with these fields:
 
 ## What a crash costs
 
-The sessions above close the browser normally. `browser_crash.mjs` kills its
+The sessions above close the browser normally. `browser_crash.mjs` kills all its
 processes, as a crash would end them, while a scripted participant saves a rating
 every second. It then opens the browser again on the same profile and counts the
 ratings that are missing.
 
-Each browser was killed at four moments, with the page's journal of answers on and
-off. With it, none of the 840 ratings was missing:
+Each browser was killed after 30, 50, 90 and 110 seconds, from 1,000 down to 50
+milliseconds after the last rating, with the page's journal of answers on and off.
+With it, none of the 840 ratings was missing:
 
-| Browser | Journal | Lost of 30, after 30 s | Lost of 50, after 50 s | Lost of 90, after 90 s | Lost of 110, after 110 s |
+| Browser | Journal | Lost of 30, killed after 1,000 ms | Lost of 50, killed after 500 ms | Lost of 90, killed after 250 ms | Lost of 110, killed after 50 ms |
 |:---|:---|---:|---:|---:|---:|
-| Chromium 156.0.8078.4 | off | 25 | 44 | 22 | 6 |
+| Chromium 156.0.8078.4 | off | 24 | 47 | 24 | 6 |
 | Chromium 156.0.8078.4 | on | 0 | 0 | 0 | 0 |
-| Firefox 157.0 | off | 1 | 2 | 2 | 4 |
+| Firefox 157.0 | off | 0 | 2 | 2 | 3 |
 | Firefox 157.0 | on | 0 | 0 | 0 | 0 |
-| WebKit 27.2 | off | 0 | 0 | 0 | 0 |
+| WebKit 27.2 | off | 0 | 0 | 1 | 1 |
 | WebKit 27.2 | on | 0 | 0 | 0 | 0 |
 
 The page keeps its data in the browser's local storage, which a browser writes to
@@ -343,21 +344,20 @@ disk with a delay. Chromium's can exceed a minute. Since 0.3.1, the page also
 writes each answer to a journal in IndexedDB and puts back what is missing when
 it is next opened. The runs without the journal hide IndexedDB from the page. The
 dataset held about 100 further words in the first three columns and about 500 in
-the last.
+the last. The counts depend on timing and differ a little from run to run.
 
-The counts depend on timing and differ a little from run to run. An earlier run
-with the journal on missed one of 30 ratings in Firefox. It counted them as soon as
-the page had loaded, while the page may still have been putting answers back, and
-the script now waits for that. The cause was not established.
+A rating given at the very moment of a crash can still be lost. In separate trials
+with the journal on, WebKit lost the last rating in three of six runs when it was
+killed about 20 milliseconds after it. A loss of power, which also takes what the
+operating system had not yet written, was not tested.
 
-`npm run crash` repeats the runs in about five minutes and writes
+`npm run crash` repeats the runs in about ten minutes and writes
 `browser-crash-results.json`. The file gives the versions (`playwright`,
 `browsers`, `system`), the `secondsBetweenRatings` and one entry per run, with the
-`wordsAdded` to the starter set from the English bank, the `secondsOfRating`
-before the kill, the size of the dataset (`charactersStored`), the milliseconds
-from the last rating to the kill (`lastRatingToKill`) and the ratings `saved`,
-`found` afterwards and `lost`. A loss of power, which also takes what the
-operating system had not yet written, was not tested.
+state of the `journal`, the `wordsAdded` to the starter set from the English bank,
+the `secondsOfRating` before the kill, the size of the dataset
+(`charactersStored`), the milliseconds from the last rating to the kill
+(`lastRatingToKill`) and the ratings `saved`, `found` afterwards and `lost`.
 
 ## The panel itself
 

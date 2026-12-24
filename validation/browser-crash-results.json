@@ -14,7 +14,7 @@
       "wordsAdded": 100,
       "secondsOfRating": 30,
       "charactersStored": 105027,
-      "lastRatingToKill": 1002,
+      "lastRatingToKill": 1005,
       "saved": 30,
       "found": 30,
       "lost": 0
@@ -25,7 +25,7 @@
       "wordsAdded": 100,
       "secondsOfRating": 50,
       "charactersStored": 109015,
-      "lastRatingToKill": 1012,
+      "lastRatingToKill": 504,
       "saved": 50,
       "found": 50,
       "lost": 0
@@ -36,7 +36,7 @@
       "wordsAdded": 100,
       "secondsOfRating": 90,
       "charactersStored": 117041,
-      "lastRatingToKill": 991,
+      "lastRatingToKill": 261,
       "saved": 90,
       "found": 90,
       "lost": 0
@@ -47,7 +47,7 @@
       "wordsAdded": 500,
       "secondsOfRating": 110,
       "charactersStored": 174204,
-      "lastRatingToKill": 997,
+      "lastRatingToKill": 51,
       "saved": 110,
       "found": 110,
       "lost": 0
@@ -58,10 +58,10 @@
       "wordsAdded": 100,
       "secondsOfRating": 30,
       "charactersStored": 105027,
-      "lastRatingToKill": 999,
+      "lastRatingToKill": 1007,
       "saved": 30,
-      "found": 5,
-      "lost": 25
+      "found": 6,
+      "lost": 24
     },
     {
       "browser": "chromium",
@@ -69,10 +69,10 @@
       "wordsAdded": 100,
       "secondsOfRating": 50,
       "charactersStored": 109015,
-      "lastRatingToKill": 1000,
+      "lastRatingToKill": 511,
       "saved": 50,
-      "found": 6,
-      "lost": 44
+      "found": 3,
+      "lost": 47
     },
     {
       "browser": "chromium",
@@ -80,10 +80,10 @@
       "wordsAdded": 100,
       "secondsOfRating": 90,
       "charactersStored": 117041,
-      "lastRatingToKill": 1928,
+      "lastRatingToKill": 252,
       "saved": 90,
-      "found": 68,
-      "lost": 22
+      "found": 66,
+      "lost": 24
     },
     {
       "browser": "chromium",
@@ -91,7 +91,7 @@
       "wordsAdded": 500,
       "secondsOfRating": 110,
       "charactersStored": 174204,
-      "lastRatingToKill": 1008,
+      "lastRatingToKill": 52,
       "saved": 110,
       "found": 104,
       "lost": 6
@@ -102,7 +102,7 @@
       "wordsAdded": 100,
       "secondsOfRating": 30,
       "charactersStored": 105027,
-      "lastRatingToKill": 927,
+      "lastRatingToKill": 1002,
       "saved": 30,
       "found": 30,
       "lost": 0
@@ -113,7 +113,7 @@
       "wordsAdded": 100,
       "secondsOfRating": 50,
       "charactersStored": 109015,
-      "lastRatingToKill": 999,
+      "lastRatingToKill": 503,
       "saved": 50,
       "found": 50,
       "lost": 0
@@ -124,7 +124,7 @@
       "wordsAdded": 100,
       "secondsOfRating": 90,
       "charactersStored": 117041,
-      "lastRatingToKill": 993,
+      "lastRatingToKill": 263,
       "saved": 90,
       "found": 90,
       "lost": 0
@@ -135,7 +135,7 @@
       "wordsAdded": 500,
       "secondsOfRating": 110,
       "charactersStored": 174204,
-      "lastRatingToKill": 992,
+      "lastRatingToKill": 54,
       "saved": 110,
       "found": 110,
       "lost": 0
@@ -146,10 +146,10 @@
       "wordsAdded": 100,
       "secondsOfRating": 30,
       "charactersStored": 105027,
-      "lastRatingToKill": 972,
+      "lastRatingToKill": 1005,
       "saved": 30,
-      "found": 29,
-      "lost": 1
+      "found": 30,
+      "lost": 0
     },
     {
       "browser": "firefox",
@@ -157,7 +157,7 @@
       "wordsAdded": 100,
       "secondsOfRating": 50,
       "charactersStored": 109015,
-      "lastRatingToKill": 985,
+      "lastRatingToKill": 503,
       "saved": 50,
       "found": 48,
       "lost": 2
@@ -168,7 +168,7 @@
       "wordsAdded": 100,
       "secondsOfRating": 90,
       "charactersStored": 117041,
-      "lastRatingToKill": 991,
+      "lastRatingToKill": 255,
       "saved": 90,
       "found": 88,
       "lost": 2
@@ -179,14 +179,58 @@
       "wordsAdded": 500,
       "secondsOfRating": 110,
       "charactersStored": 174204,
-      "lastRatingToKill": 994,
+      "lastRatingToKill": 52,
       "saved": 110,
-      "found": 106,
-      "lost": 4
+      "found": 107,
+      "lost": 3
     },
     {
       "browser": "webkit",
       "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 30,
+      "charactersStored": 105027,
+      "lastRatingToKill": 1010,
+      "saved": 30,
+      "found": 30,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 50,
+      "charactersStored": 109015,
+      "lastRatingToKill": 505,
+      "saved": 50,
+      "found": 50,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 90,
+      "charactersStored": 117041,
+      "lastRatingToKill": 255,
+      "saved": 90,
+      "found": 90,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": true,
+      "wordsAdded": 500,
+      "secondsOfRating": 110,
+      "charactersStored": 174204,
+      "lastRatingToKill": 66,
+      "saved": 110,
+      "found": 110,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": false,
       "wordsAdded": 100,
       "secondsOfRating": 30,
       "charactersStored": 105027,
@@ -197,55 +241,11 @@
     },
     {
       "browser": "webkit",
-      "journal": true,
-      "wordsAdded": 100,
-      "secondsOfRating": 50,
-      "charactersStored": 109015,
-      "lastRatingToKill": 980,
-      "saved": 50,
-      "found": 50,
-      "lost": 0
-    },
-    {
-      "browser": "webkit",
-      "journal": true,
-      "wordsAdded": 100,
-      "secondsOfRating": 90,
-      "charactersStored": 117041,
-      "lastRatingToKill": 1034,
-      "saved": 90,
-      "found": 90,
-      "lost": 0
-    },
-    {
-      "browser": "webkit",
-      "journal": true,
-      "wordsAdded": 500,
-      "secondsOfRating": 110,
-      "charactersStored": 174204,
-      "lastRatingToKill": 978,
-      "saved": 110,
-      "found": 110,
-      "lost": 0
-    },
-    {
-      "browser": "webkit",
-      "journal": false,
-      "wordsAdded": 100,
-      "secondsOfRating": 30,
-      "charactersStored": 105027,
-      "lastRatingToKill": 1255,
-      "saved": 30,
-      "found": 30,
-      "lost": 0
-    },
-    {
-      "browser": "webkit",
       "journal": false,
       "wordsAdded": 100,
       "secondsOfRating": 50,
       "charactersStored": 109015,
-      "lastRatingToKill": 1008,
+      "lastRatingToKill": 513,
       "saved": 50,
       "found": 50,
       "lost": 0
@@ -256,10 +256,10 @@
       "wordsAdded": 100,
       "secondsOfRating": 90,
       "charactersStored": 117041,
-      "lastRatingToKill": 1031,
+      "lastRatingToKill": 255,
       "saved": 90,
-      "found": 90,
-      "lost": 0
+      "found": 89,
+      "lost": 1
     },
     {
       "browser": "webkit",
@@ -267,10 +267,10 @@
       "wordsAdded": 500,
       "secondsOfRating": 110,
       "charactersStored": 174204,
-      "lastRatingToKill": 986,
+      "lastRatingToKill": 60,
       "saved": 110,
-      "found": 110,
-      "lost": 0
+      "found": 109,
+      "lost": 1
     }
   ]
 }
