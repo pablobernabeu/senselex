@@ -200,7 +200,9 @@ function tally(items, normalise = (value) => String(value)) {
 // tokenisation returns 1 for any response in Mandarin, Japanese or Thai, all of
 // which the suite ships, so a character count is carried alongside for
 // crosslinguistic comparison.
-export function codability(responses) {
+// A response whose name is blank names nothing and is left out.
+export function codability(given) {
+  const responses = given.filter((response) => normaliseName(response.name ?? '') !== '');
   const names = responses.map((response) => response.name);
   const types = responses.map((response) => response.responseType);
   const nameCounts = tally(names, normaliseName);

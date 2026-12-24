@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
+import { connect, createServer as listener } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -803,36 +804,71 @@ test('a numeric setting is read whole or stops the server', () => {
   for (const [name, read] of Object.entries(settings)) {
     assert.equal(read(loadConfig({ [name]: ' 9000 ' })), 9000, name);
     assert.equal(read(loadConfig({ [name]: '' })), read(loadConfig({})), name);
-    for (const value of ['1e6', '1_000', '2MB', '60s', '-1', '1.5', 'abc', name === 'PORT' ? '65536' : '0']) {
+    const outside = { PORT: ['65536'], SENSELEX_RATE_WINDOW_MS: [] }[name] ?? ['0'];
+    for (const value of ['1e6', '1_000', '2MB', '60s', '-1', '1.5', 'abc', ...outside]) {
       assert.throws(() => loadConfig({ [name]: value }), new RegExp(`^Error: ${name} must be a whole number`), `${name}=${value}`);
     }
   }
   assert.equal(loadConfig({ PORT: '0' }).port, 0);
 });
 
-test('after a normal stop, the database file alone holds the ratings', async () => {
+test('a rate window of 0 turns the limit off', async () => {
+  const server = await startTestServer({ SENSELEX_RATE_MAX: '2', SENSELEX_RATE_WINDOW_MS: '0' });
+  try {
+    for (let i = 0; i < 6; i += 1) assert.equal((await fetch(`${server.base}/v1/languages`)).status, 200);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a blank name is refused, and one already stored does not count', async () => {
+  const server = await startTestServer();
+  try {
+    const send = (clientId, name) => fetch(`${server.base}/v1/responses`, {
+      method: 'POST', headers: AUTH,
+      body: JSON.stringify({ clientId, languageCode: 'tst', conceptId: 'SMOKE', name, responseType: 'abstract' }),
+    });
+    assert.deepEqual([(await send('a', 'smoky')).status, (await send('b', ' smoky ')).status, (await send('c', '   ')).status], [200, 200, 422]);
+    server.db.prepare("UPDATE responses SET name = '  ' WHERE id = 'b'").run();
+    await send('d', 'smoky');
+    const { rows: data } = await (await fetch(`${server.base}/v1/norms/codability?language=tst`)).json();
+    assert.deepEqual([data[0].n, data[0].agreement, data[0].distinctNames, data[0].meanUtteranceLength], [2, 1, 1, 1]);
+  } finally {
+    await server.stop();
+  }
+});
+
+for (const stalled of [false, true]) test(`after a normal stop${stalled ? ' during a stalled upload' : ''}, the database file alone holds the ratings`, async () => {
   const folder = mkdtempSync(join(tmpdir(), 'senselex-stop-'));
   const file = join(folder, 'atlas.db');
+  let child;
   try {
+    const port = await new Promise((resolve) => {
+      const probe = listener().listen(0, '127.0.0.1', () => { const free = probe.address().port; probe.close(() => resolve(free)); });
+    });
     // A signal sent from outside ends a process on Windows without running its
     // handler, so the server raises its own when a message arrives.
     const raise = "data:text/javascript,process.on('message', () => process.emit('SIGTERM'))";
-    const child = spawn(process.execPath, ['--import', raise, fileURLToPath(new URL('../bin/senselex.js', import.meta.url)), 'serve'], {
-      env: { PORT: '0', SENSELEX_DATABASE_PATH: file },
+    child = spawn(process.execPath, ['--import', raise, fileURLToPath(new URL('../bin/senselex.js', import.meta.url)), 'serve'], {
+      env: { PORT: String(port), SENSELEX_DATABASE_PATH: file },
       stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
     });
     const stopped = new Promise((resolve) => child.on('close', resolve));
-    const base = await new Promise((resolve) => child.stdout.on('data', (chunk) => {
-      if (String(chunk).includes('listening on')) resolve(true);
-    }));
-    assert.ok(base);
+    await new Promise((resolve) => child.stdout.on('data', (chunk) => { if (String(chunk).includes('listening on')) resolve(); }));
     const other = openDatabase(file);
     other.exec("INSERT INTO languages (code, name, script) VALUES ('tst', 'Testish', 'Latin')");
     other.close();
+    if (stalled) {
+      const upload = connect(port, '127.0.0.1');
+      upload.on('error', () => {});
+      await new Promise((resolve) => upload.write('POST /v1/sync HTTP/1.1\r\nHost: atlas\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"rec', resolve));
+      await fetch(`http://127.0.0.1:${port}/health`);
+    }
     child.send('stop');
     assert.equal(await stopped, 0);
     assert.ok(!existsSync(`${file}-wal`), 'the write-ahead log is left behind');
   } finally {
+    child?.kill();
     rmSync(folder, { recursive: true, force: true });
   }
 });

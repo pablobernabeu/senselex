@@ -61,8 +61,9 @@ export function loadConfig(env = process.env) {
     // 1 MB comfortably holds a full 1000-record sync batch while capping the memory any one request can claim.
     maxBodyBytes: parseInteger(env, 'SENSELEX_MAX_BODY_BYTES', 1_000_000),
     // 240 requests a minute, about four a second, is ample for a human-driven rating interface and its batch sync while throttling scripted abuse.
+    // A window of 0 turns the limit off.
     rateLimit: {
-      windowMs: parseInteger(env, 'SENSELEX_RATE_WINDOW_MS', 60_000),
+      windowMs: parseInteger(env, 'SENSELEX_RATE_WINDOW_MS', 60_000, { min: 0 }),
       max: parseInteger(env, 'SENSELEX_RATE_MAX', 240),
     },
     // A 200-row page bounds the size of any single JSON response. The CSV export is not paged and returns every row.

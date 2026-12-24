@@ -88,6 +88,7 @@ export function createOfflineClient({ store, endpoint, token, fetchImpl = global
     if (records.length === 0) return { received: 0, inserted: 0, duplicates: 0, batches: 0 };
 
     const totals = { received: 0, inserted: 0, duplicates: 0, batches: 0 };
+    const confirmed = new Set();
     let size = MAX_SYNC_BATCH;
     for (let start = 0; start < records.length;) {
       const slice = records.slice(start, start + size);
@@ -99,7 +100,8 @@ export function createOfflineClient({ store, endpoint, token, fetchImpl = global
         size = Math.ceil(slice.length / 2);
         continue;
       }
-      await store.remove(await confirmedIds(slice));
+      for (const record of slice) confirmed.add(keyOf(record));
+      await store.remove(await idsToClear(slice, confirmed));
       start += slice.length;
       totals.received += result.received ?? slice.length;
       totals.inserted += result.inserted ?? 0;
@@ -112,12 +114,12 @@ export function createOfflineClient({ store, endpoint, token, fetchImpl = global
   // The ids to clear once a slice is confirmed. The server keeps ratings and
   // naming responses apart, so one of each may share a clientId, while the store
   // removes by id alone. An id that a record still to be sent also carries is
-  // therefore kept for now. Its confirmed record is sent once more, counted as a
-  // duplicate and cleared together with the other.
-  async function confirmedIds(slice) {
-    const key = (record) => `${record.kind}:${record.clientId}`;
-    const confirmed = new Set(slice.map(key));
-    const unsent = new Set((await store.all()).filter((record) => !confirmed.has(key(record))).map((record) => record.clientId));
+  // therefore kept until that record is confirmed too, and then both are cleared.
+  // If the sync ends before that, the confirmed one is sent again next time and
+  // counted as a duplicate.
+  const keyOf = (record) => `${record.kind}:${record.clientId}`;
+  async function idsToClear(slice, confirmed) {
+    const unsent = new Set((await store.all()).filter((record) => !confirmed.has(keyOf(record))).map((record) => record.clientId));
     return slice.map((record) => record.clientId).filter((id) => !unsent.has(id));
   }
 

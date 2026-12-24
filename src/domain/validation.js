@@ -111,7 +111,11 @@ export function validateResponse(input) {
   const clientId = requireIdentifier(input, 'clientId', issues);
   const languageCode = requireIdentifier(input, 'languageCode', issues);
   const conceptId = requireIdentifier(input, 'conceptId', issues);
-  const name = requireString(input, 'name', issues, { max: MAX_NAME_CHARACTERS });
+  // A name of spaces alone names nothing, so the name is trimmed before the check.
+  const name = requireString(
+    typeof input.name === 'string' ? { name: input.name.trim() } : input,
+    'name', issues, { max: MAX_NAME_CHARACTERS },
+  );
   const participantRef = input.participantRef === undefined || input.participantRef === null
     ? null
     : requireIdentifier(input, 'participantRef', issues);
@@ -125,7 +129,7 @@ export function validateResponse(input) {
   let length = input.length;
   if (length === undefined || length === null) {
     // Derive an utterance length from the name when the client does not supply one.
-    length = name ? name.trim().split(/\s+/).filter(Boolean).length : 0;
+    length = name ? name.split(/\s+/).filter(Boolean).length : 0;
   } else if (typeof length !== 'number' || !Number.isInteger(length) || length < 0 || length > MAX_NAME_WORDS) {
     issues.push(`length must be an integer between 0 and ${MAX_NAME_WORDS}`);
   }

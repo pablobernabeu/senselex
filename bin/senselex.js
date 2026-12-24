@@ -36,8 +36,12 @@ if (command === 'serve') {
     }
   });
   // Closing the database folds SQLite's write-ahead log into the main file, so
-  // that the file alone holds every rating after a normal stop.
-  const shutdown = () => server.close(() => { close(); process.exit(0); });
+  // that the file alone holds every rating after a normal stop. An upload that has
+  // stalled is given three seconds, since a container is killed after ten.
+  const shutdown = () => {
+    server.close(() => { close(); process.exit(0); });
+    setTimeout(() => server.closeAllConnections(), 3000).unref();
+  };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 } else if (command === 'seed') {

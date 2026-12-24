@@ -129,8 +129,8 @@ test('browser and server count naming responses the same way', () => {
     // The core's tally is private to src/domain/norms.js, so its rule (trim,
     // lower-case, then Unicode's composed form) is restated here and the count
     // objects are compared directly. Neither object has a prototype.
-    // Like the browser copy, and unlike the core, the restatement drops a name
-    // that is empty after trimming.
+    // The browser copy drops a name that is empty after trimming, and so does the
+    // restatement. The core leaves such a response out before it counts.
     const serverCounts = Object.create(null);
     for (const name of names) {
       const key = String(name).trim().toLowerCase().normalize('NFC');

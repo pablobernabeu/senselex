@@ -178,6 +178,17 @@ test('a rating and a naming response that share an id are both delivered', async
   assert.equal((await client.pending()).length, 0);
 });
 
+test('a pair that shares an id clears the queue however far apart the two are', async () => {
+  for (const n of [999, 1000, 1200]) {
+    const atlas = standIn();
+    const client = createOfflineClient({ store: createMemoryStore(), endpoint: 'http://atlas.test', fetchImpl: atlas.fetchImpl });
+    for (let i = 0; i < n; i += 1) await client.enqueueRating(rating(`P01.${i}`));
+    for (let i = 0; i < n; i += 1) await client.enqueueResponse(naming(`P01.${i}`));
+    assert.equal((await client.sync()).inserted, 2 * n);
+    assert.equal((await client.pending()).length, 0, `${n} of each`);
+  }
+});
+
 test('a naming response queued while its rating is on the way is kept', async () => {
   let client;
   let queued = false;
