@@ -23,7 +23,7 @@
 //    at several panel sizes so that the formula is not taken on trust.
 //
 // Run from the repository root:
-//   node --max-old-space-size=6144 validation/human_benchmark.mjs
+//   node validation/human_benchmark.mjs
 // Reads validation/words-sample.json, validation/raters.json (for the word sets
 // of H2 and H1b) and lancaster-trial-ratings.csv and lancaster-sensorimotor-norms.csv
 // from SENSELEX_DATA_DIR (default: validation/). The trial file is about 1.4 GB, so
@@ -33,72 +33,37 @@
 // Writes validation/human-benchmark-results.json.
 
 import process from 'node:process';
-import { createReadStream, readFileSync, writeFileSync } from 'node:fs';
-import { createInterface } from 'node:readline';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { averageRatings, maximumPerceptualStrength, modalityExclusivity } from '../src/domain/norms.js';
 import { PERCEPTUAL_DIMENSIONS, ACTION_DIMENSIONS, ALL_DIMENSIONS } from '../src/domain/dimensions.js';
-import { SEED, singleRaterReliability, reliabilityOfMeans, spearmanBrown, ratersFor, pearson, mean, mulberry32, shuffleInPlace } from './stats.mjs';
-import { LANCASTER_FILES, verifiedLancasterPath, readNormsCsv, columnIndex, fileTrialRating, knownVectors } from './lancaster.mjs';
+import { SEED, singleRaterReliability, reliabilityOfMeans, spearmanBrown, ratersFor, pearson, mulberry32, shuffleInPlace, twoGroupMeans } from './stats.mjs';
+import { DIMENSION_OF, LANCASTER_FILES, verifiedLancasterPath, readNormsCsv, columnIndex, linesOf, readTrialRatings } from './lancaster.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 // Lancaster's column names for the same eleven channels.
-const DIM_OF = {
-  Haptic: 'touch', Auditory: 'hearing', Olfactory: 'smell', Gustatory: 'taste',
-  Visual: 'vision', Interoceptive: 'interoception', Mouth: 'mouth_throat',
-  Hand_arm: 'hand_arm', Foot_leg: 'foot_leg', Head: 'head', Torso: 'torso',
-};
-const COLUMN_OF = Object.fromEntries(Object.entries(DIM_OF).map(([k, v]) => [v, k]));
+const COLUMN_OF = Object.fromEntries(Object.entries(DIMENSION_OF).map(([k, v]) => [v, k]));
 
 process.stdout.write('Checking both files against their published checksums...\n');
 const TRIAL = await verifiedLancasterPath('trial');
 const NORMS = await verifiedLancasterPath('norms');
 process.stdout.write('  both match\n');
 
-// ---- Read the trial data into per-response vectors --------------------------
+// ---- Read the trial data ----------------------------------------------------
 //
-// One row per participant, word and dimension. A rating of NA means the
+// One row per participant, word and channel. A rating of NA means the
 // participant did not know the word; SenseLex never receives such a rating, so
 // the vector is dropped, not passed through as blanks.
-//
-// The file has no quoted fields, so a plain split on commas is safe and several
-// times faster than a full CSV parser over 10 million lines. A line with a quote
-// would break that, so it stops the run, as does an empty or non-numeric rating,
-// which Number() would otherwise read as 0 or NaN without complaint.
 
 process.stdout.write('Reading the trial data...\n');
-const vectors = new Map(); // word -> Map(responseId -> [{component, dims}]), see fileTrialRating
-let rows = 0;
-let unknown = 0;
-const reader = createInterface({ input: createReadStream(TRIAL), crlfDelay: Infinity });
-let col = null;
-for await (const line of reader) {
-  if (!col) {
-    col = columnIndex(line.split(','), ['response_ID', 'Word', 'Dimension', 'Rating', 'Norming_Component']);
-    continue;
-  }
-  if (line.includes('"')) throw new Error(`Quoted field in ${LANCASTER_FILES.trial.local}: ${line}`);
-  const c = line.split(',');
-  const word = c[col.Word].trim();
-  const dimName = c[col.Dimension];
-  if (dimName === 'Dont_know_word') continue;
-  const dim = DIM_OF[dimName];
-  if (!dim) continue;
-  rows += 1;
-  const response = c[col.response_ID];
-  const rating = c[col.Rating];
-  const value = rating === 'NA' ? null : Number(rating);
-  if (value === null) unknown += 1;
-  else if (rating === '' || !Number.isFinite(value)) throw new Error(`Rating "${rating}" for ${word} (${dimName}) is not a number`);
-  fileTrialRating(vectors, { word, response, component: c[col.Norming_Component], dimension: dim, rating: value });
-}
-process.stdout.write(`  ${rows.toLocaleString()} ratings, ${vectors.size.toLocaleString()} words, ${unknown.toLocaleString()} marked unknown\n`);
+const trial = await readTrialRatings(linesOf(TRIAL));
+process.stdout.write(`  ${trial.rows.toLocaleString()} ratings, ${trial.words.length.toLocaleString()} words, ${trial.unknown.toLocaleString()} marked unknown\n`);
 
 // Known-word vectors for one word and one component.
-const known = (word, component) => knownVectors(vectors, word, component);
+const { known } = trial;
 
 // ---- Published norms ---------------------------------------------------------
 
@@ -161,7 +126,7 @@ function componentMeans(word, component, dims) {
 }
 const matchIndex = { Perception: new Map(), Action: new Map() };
 const keyOf = (means, dims) => dims.map((d) => (means[d] === null ? 'x' : means[d].toFixed(5))).join('|');
-for (const word of vectors.keys()) {
+for (const word of trial.words) {
   matchIndex.Perception.set(keyOf(componentMeans(word, 'Perception', PERCEPTUAL_DIMENSIONS), PERCEPTUAL_DIMENSIONS), word);
   matchIndex.Action.set(keyOf(componentMeans(word, 'Action', ACTION_DIMENSIONS), ACTION_DIMENSIONS), word);
 }
@@ -176,7 +141,7 @@ for (const f of failures) {
 }
 const matchesAnother = (status) => status !== 'matches own ratings' && status !== 'matches no word';
 const displaced = failures.filter((f) => matchesAnother(f.perception) || matchesAnother(f.action));
-const inTrialNotPublished = [...vectors.keys()].filter((w) => !published.has(w)).length;
+const inTrialNotPublished = trial.words.filter((w) => !published.has(w)).length;
 process.stdout.write(`  ${exact.toLocaleString()} of ${compared.toLocaleString()} words reproduce on all eleven means; ${failures.length} differ (largest ${worst.toExponential(2)})\n`);
 process.stdout.write(`  of those, ${displaced.length} have published means that reproduce another word's ratings exactly
 `);
@@ -256,14 +221,7 @@ for (const d of ALL_DIMENSIONS) {
   const rand = mulberry32(SEED);
   const empirical = {};
   for (const k of [2, 4, 6, 10]) {
-    const a = [];
-    const b = [];
-    for (const ratings of byWord) {
-      if (ratings.length < 2 * k) continue;
-      const pool = shuffleInPlace([...ratings], rand);
-      a.push(mean(pool.slice(0, k)));
-      b.push(mean(pool.slice(k, 2 * k)));
-    }
+    const [a, b] = twoGroupMeans(byWord.filter((ratings) => ratings.length >= 2 * k), k, rand);
     empirical[k] = { observed: pearson(a, b), predicted: spearmanBrown(rel.r1, k), words: a.length };
   }
   design[d] = {
@@ -325,8 +283,8 @@ const results = {
     publishedWordsWithTrailingWhitespace: paddedInPublished,
     tolerance: TOLERANCE,
     trialWordsAbsentFromPublished: inTrialNotPublished,
-    ratingsRead: rows,
-    unknownRatings: unknown,
+    ratingsRead: trial.rows,
+    unknownRatings: trial.unknown,
   },
   humanReliabilityOnPanelWords: humanOnSample,
   humanReliabilityOnConfirmatoryWords: humanOnConfirmatory,

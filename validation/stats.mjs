@@ -64,6 +64,26 @@ export function pearson(xs, ys) {
   return den === 0 ? null : num / den;
 }
 
+// The p-quantile with linear interpolation between order statistics, the default
+// of R and NumPy.
+export function quantile(xs, p) {
+  const s = [...xs].sort((a, b) => a - b);
+  const at = p * (s.length - 1);
+  const low = Math.floor(at);
+  return s[low] + (at - low) * ((s[low + 1] ?? s[low]) - s[low]);
+}
+
+// Agreement between two lists of labels: the proportion that match, the
+// proportion expected by chance from how often each list uses each label, and
+// Cohen's kappa, the share of the possible agreement beyond chance.
+export function labelAgreement(xs, ys) {
+  const n = xs.length;
+  const share = (list, label) => list.filter((v) => v === label).length / n;
+  const agreement = xs.filter((v, i) => v === ys[i]).length / n;
+  const chance = [...new Set(xs)].reduce((a, label) => a + share(xs, label) * share(ys, label), 0);
+  return { agreement, chance, kappa: (agreement - chance) / (1 - chance) };
+}
+
 // Ranks with ties given their average rank, as Spearman's rho requires.
 function ranks(xs) {
   const order = xs.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]);
@@ -109,6 +129,32 @@ export function bootstrap(rows, statistic, { resamples = 10000, seed = SEED } = 
   return { estimate: statistic(rows), ci: [at(0.025), at(0.975)], resamples: values.length };
 }
 
+// The same bootstrap for several statistics at once, all computed on the same
+// resamples, so that a difference between two of them or the frequency with which
+// one is the smallest can be read off. `statistics` receives the resampled rows
+// and returns an object of numbers. Returns { summary, draws }: for each name the
+// estimate, interval and count that bootstrap() gives, and the values in every
+// resample in the order drawn. A value may be infinite, as the number of raters
+// that a perfect correlation is worth, and such a value counts in the interval.
+export function jointBootstrap(rows, statistics, { resamples = 10000, seed = SEED } = {}) {
+  const rand = mulberry32(seed);
+  const sample = new Array(rows.length);
+  const estimates = statistics(rows);
+  const names = Object.keys(estimates);
+  const draws = Object.fromEntries(names.map((name) => [name, new Float64Array(resamples)]));
+  for (let b = 0; b < resamples; b += 1) {
+    for (let i = 0; i < rows.length; i += 1) sample[i] = rows[Math.floor(rand() * rows.length)];
+    const values = statistics(sample);
+    for (const name of names) draws[name][b] = values[name] ?? NaN;
+  }
+  const summary = Object.fromEntries(names.map((name) => {
+    const values = draws[name].filter((v) => !Number.isNaN(v)).sort();
+    const at = (p) => values[Math.min(values.length - 1, Math.max(0, Math.floor(p * values.length)))];
+    return [name, { estimate: estimates[name], ci: [at(0.025), at(0.975)], resamples: values.length }];
+  }));
+  return { summary, draws };
+}
+
 // Spearman-Brown: the reliability of a mean of k raters, given the reliability
 // of one. Stepping down (k < 1 in effect) is the same formula solved for r1.
 export const spearmanBrown = (r1, k) => (k * r1) / (1 + (k - 1) * r1);
@@ -124,6 +170,19 @@ export function ratersFor(r1, target) {
   // rounding up would turn into one rater too many. The tolerance is far below
   // any fractional part a real reliability produces.
   return Math.ceil((target * (1 - r1)) / (r1 * (1 - target)) - 1e-9);
+}
+
+// The means of two disjoint groups of k ratings, drawn at random from each word's
+// ratings, as [first groups, second groups]. Every word needs at least 2k.
+export function twoGroupMeans(ratingsByWord, k, rand) {
+  const a = [];
+  const b = [];
+  for (const ratings of ratingsByWord) {
+    const pool = shuffleInPlace([...ratings], rand);
+    a.push(mean(pool.slice(0, k)));
+    b.push(mean(pool.slice(k, 2 * k)));
+  }
+  return [a, b];
 }
 
 // Single-rater reliability of one rating dimension, estimated the same way for
@@ -157,14 +216,7 @@ export function singleRaterReliability(ratingsByWord, { halfSize = 6, splits = 2
   const rand = mulberry32(seed);
   const estimates = [];
   for (let s = 0; s < splits; s += 1) {
-    const a = [];
-    const b = [];
-    for (const ratings of words) {
-      const pool = shuffleInPlace([...ratings], rand);
-      a.push(mean(pool.slice(0, k)));
-      b.push(mean(pool.slice(k, 2 * k)));
-    }
-    const r = pearson(a, b);
+    const r = pearson(...twoGroupMeans(words, k, rand));
     if (r !== null) estimates.push(r);
   }
   const rk = mean(estimates);
@@ -186,3 +238,110 @@ export function reliabilityOfMeans(r1, raterCounts) {
 // criterion more strongly than the criterion's own reliability allows, so an
 // observed agreement is only interpretable against that ceiling.
 export const disattenuate = (r, relA, relB) => r / Math.sqrt(relA * relB);
+
+// How many people the panel is worth as an estimate of the human norm: the number
+// whose mean would agree with the norm as closely as the panel's mean does. Trott
+// (2024, https://doi.org/10.1162/opmi_a_00144) counts the same thing directly and
+// calls it the number needed to beat. Here it follows from the reliabilities. The
+// squared correlation with an error-free human norm is r^2 over the reliability of
+// the published norm, for a mean of k people that square is their reliability, and
+// Spearman-Brown gives the k that reaches it.
+export function peopleEquivalent(r, normReliability, r1) {
+  const q = r ** 2 / normReliability;
+  return q >= 1 ? Infinity : (q * (1 - r1)) / (r1 * (1 - q));
+}
+
+// Variance components of ratings that people gave to words, for one channel, when
+// different people rated different words. `word`, `rater` and `value` are arrays of
+// equal length with one entry per rating, the first two whole-number indices that
+// run from 0 without gaps.
+//
+// The word component comes from the one-way analysis of variance by word. What is
+// left within words is then divided between the raters' overall levels and the
+// rest by fitting word + rater, by alternating means. Raters are compared only
+// through words they share, so the residual degrees of freedom allow one level for
+// each set of words and raters not linked to the others, here a list of words.
+//
+// Returns the three components, the share of the variation within words that is
+// due to the raters' levels, and the single-rater reliability in two designs:
+// different people rating each word, where a person's level counts as error, and
+// the same people rating every word, where it cancels.
+export function varianceComponents({ word, rater, value }) {
+  const W = Int32Array.from(word);
+  const P = Int32Array.from(rater);
+  const X = Float64Array.from(value);
+  const N = X.length;
+  const words = 1 + W.reduce((m, w) => Math.max(m, w), -1);
+  const raters = 1 + P.reduce((m, p) => Math.max(m, p), -1);
+  const wordN = new Float64Array(words);
+  const raterN = new Float64Array(raters);
+  const wordLevel = new Float64Array(words);
+  const raterLevel = new Float64Array(raters);
+  let total = 0;
+  for (let i = 0; i < N; i += 1) { wordN[W[i]] += 1; raterN[P[i]] += 1; total += X[i]; }
+
+  // Each word's mean once the raters' levels are taken off, the raters' levels
+  // given the words' means, and what neither explains.
+  const fitWords = () => {
+    wordLevel.fill(0);
+    for (let i = 0; i < N; i += 1) wordLevel[W[i]] += X[i] - raterLevel[P[i]];
+    for (let w = 0; w < words; w += 1) wordLevel[w] /= wordN[w];
+  };
+  const fitRaters = () => {
+    raterLevel.fill(0);
+    for (let i = 0; i < N; i += 1) raterLevel[P[i]] += X[i] - wordLevel[W[i]];
+    for (let p = 0; p < raters; p += 1) raterLevel[p] /= raterN[p];
+  };
+  const residualSum = () => {
+    let sum = 0;
+    for (let i = 0; i < N; i += 1) sum += (X[i] - wordLevel[W[i]] - raterLevel[P[i]]) ** 2;
+    return sum;
+  };
+
+  // By word alone: the raters' levels are still zero here.
+  fitWords();
+  const msWithin = residualSum() / (N - words);
+  let between = 0;
+  let sumOfSquares = 0;
+  for (let w = 0; w < words; w += 1) {
+    between += wordN[w] * (wordLevel[w] - total / N) ** 2;
+    sumOfSquares += wordN[w] ** 2;
+  }
+  const n0 = (N - sumOfSquares / N) / (words - 1);
+  const wordVariance = (between / (words - 1) - msWithin) / n0;
+
+  // By word and rater, until a step changes the residual by less than one part in
+  // a hundred million.
+  let residual = residualSum();
+  for (let step = 0, gain = Infinity; step < 1000 && gain > 1e-8 * residual; step += 1) {
+    fitRaters();
+    fitWords();
+    const next = residualSum();
+    gain = residual - next;
+    residual = next;
+  }
+
+  // Linked sets of words and raters, by union-find over both.
+  const parent = Int32Array.from({ length: words + raters }, (_, i) => i);
+  const root = (i) => { let j = i; while (parent[j] !== j) { parent[j] = parent[parent[j]]; j = parent[j]; } return j; };
+  let linkedSets = words + raters;
+  for (let i = 0; i < N; i += 1) {
+    const a = root(W[i]);
+    const b = root(words + P[i]);
+    if (a !== b) { parent[a] = b; linkedSets -= 1; }
+  }
+
+  const msResidual = residual / (N - words - raters + linkedSets);
+  return {
+    word: wordVariance,
+    rater: msWithin - msResidual,
+    residual: msResidual,
+    raterShareWithinWords: 1 - msResidual / msWithin,
+    r1DifferentRaters: wordVariance / (wordVariance + msWithin),
+    r1SameRaters: wordVariance / (wordVariance + msResidual),
+    words,
+    raters,
+    ratings: N,
+    linkedSets,
+  };
+}

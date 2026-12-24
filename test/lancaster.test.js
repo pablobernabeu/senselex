@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { averageRatings } from '../src/domain/norms.js';
 import { ACTION_DIMENSIONS, PERCEPTUAL_DIMENSIONS } from '../src/domain/dimensions.js';
-import { fileTrialRating, knownVectors } from '../validation/lancaster.mjs';
+import { fileTrialRating, knownVectors, readTrialRatings } from '../validation/lancaster.mjs';
 
 // Rows are [response ID, ratings in the order of the dimensions]. The file
 // lists a word's ratings channel by channel, so the copies of a repeated
@@ -45,4 +45,47 @@ test('perception and action responses to a word are kept apart, and an absent wo
   assert.deepEqual(knownVectors(vectors, 'WORD', 'Perception'), [{ touch: 5 }]);
   assert.deepEqual(knownVectors(vectors, 'WORD', 'Action'), [{ head: 1 }]);
   assert.deepEqual(knownVectors(vectors, 'OTHER', 'Action'), []);
+});
+
+// Lines as in the trial file, which has more columns and lists a word's rows on one
+// component together. Rows are [response ID, word, dimension, rating].
+const HEADER = 'participant_ID,response_ID,Word,Dimension,Rating,Norming_Component';
+const ACTION_COLUMNS = ['Head', 'Mouth', 'Hand_arm', 'Foot_leg', 'Torso'];
+const lines = (rows) => [HEADER, ...rows.map(([response, word, dimension, rating]) =>
+  `p,${response},${word},${dimension},${rating},${ACTION_COLUMNS.includes(dimension) ? 'Action' : 'Perception'}`)];
+
+test('the trial file is read into the known vectors of each word, in the order of the file', async () => {
+  const trial = await readTrialRatings(lines([
+    ['P1', 'B', 'Haptic', 3], ['P2', 'B', 'Haptic', 'NA'], ['P3', 'B', 'Haptic', 0], ['P1', 'B', 'Dont_know_word', 0],
+    ['P1', 'B', 'Visual', 5], ['P2', 'B', 'Visual', 'NA'], ['P3', 'B', 'Visual', 1],
+    ['P1', 'A ', 'Haptic', 2],
+    ['A1', 'B', 'Head', 4],
+  ]));
+  assert.equal(trial.rows, 8);
+  assert.equal(trial.unknown, 2);
+  assert.deepEqual(trial.words, ['B', 'A']);
+  assert.deepEqual(trial.known('B', 'Perception'), [{ touch: 3, vision: 5 }, { touch: 0, vision: 1 }]);
+  assert.deepEqual(trial.responses('B', 'Perception'), ['P1', 'P3']);
+  assert.deepEqual(trial.known('B', 'Action'), [{ head: 4 }]);
+  assert.deepEqual(trial.known('A', 'Perception'), [{ touch: 2 }]);
+  assert.deepEqual(trial.known('A', 'Action'), []);
+  assert.deepEqual(trial.known('C', 'Action'), []);
+});
+
+test('a repeated response is read by the same rule as before', async () => {
+  const trial = await readTrialRatings(lines([
+    ['P1', 'A', 'Haptic', 1], ['P1', 'A', 'Haptic', 5],
+    ['A1', 'A', 'Head', 1], ['A1', 'A', 'Head', 5],
+  ]));
+  assert.deepEqual(trial.known('A', 'Perception'), [{ touch: 1 }]);
+  assert.deepEqual(trial.known('A', 'Action'), [{ head: 1 }, { head: 5 }]);
+  assert.deepEqual(trial.responses('A', 'Action'), ['A1', 'A1']);
+});
+
+test('a trial file that the reader would misread stops the run', async () => {
+  await assert.rejects(readTrialRatings(lines([['P1', 'A', 'Haptic', '']])), /neither NA nor a whole number/);
+  await assert.rejects(readTrialRatings(lines([['P1', 'A', 'Haptic', 6]])), /neither NA nor a whole number/);
+  await assert.rejects(readTrialRatings(lines([['P1', '"A"', 'Haptic', 1]])), /Quoted field/);
+  await assert.rejects(readTrialRatings(lines([['P1', 'A', 'Haptic', 1], ['P1', 'B', 'Haptic', 1], ['P2', 'A', 'Haptic', 1]])), /not all together/);
+  await assert.rejects(readTrialRatings(['Word,Rating', 'A,1']), /lacks the columns/);
 });

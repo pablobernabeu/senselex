@@ -6,9 +6,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  SEED, mulberry32, shuffleInPlace, pearson, spearman, fisherCi, bootstrap,
-  spearmanBrown, singleRaterFrom, ratersFor, singleRaterReliability,
-  reliabilityOfMeans, disattenuate,
+  SEED, mulberry32, shuffleInPlace, mean, pearson, spearman, fisherCi, bootstrap,
+  jointBootstrap, spearmanBrown, singleRaterFrom, ratersFor, singleRaterReliability,
+  reliabilityOfMeans, disattenuate, quantile, labelAgreement, twoGroupMeans,
+  peopleEquivalent, varianceComponents,
 } from '../validation/stats.mjs';
 
 const close = (a, b, tol = 1e-12) => assert.ok(Math.abs(a - b) <= tol, `${a} is not within ${tol} of ${b}`);
@@ -92,4 +93,83 @@ test('the bootstrap reproduces for a seed and brackets the estimate', () => {
   const b = bootstrap(rows, meanOf, { resamples: 500 });
   assert.deepEqual(a, b);
   assert.ok(a.ci[0] < a.estimate && a.estimate < a.ci[1]);
+});
+
+test('quantiles interpolate between order statistics', () => {
+  close(quantile([4, 1, 3, 2], 0.5), 2.5);
+  close(quantile([4, 1, 3, 2], 1 / 3), 2);
+  assert.equal(quantile([1, 2, 3], 0), 1);
+  assert.equal(quantile([1, 2, 3], 1), 3);
+});
+
+test('label agreement gives the match, chance and Cohen kappa', () => {
+  // Of ten items, a matches b on seven. Label x: .6 of a and .5 of b; label y: .4
+  // and .5. Chance is .6 x .5 + .4 x .5 = .5, so kappa is .2 / .5 = .4.
+  const a = [...'xxxxxxyyyy'];
+  const b = [...'xxxxyyyyyx'];
+  const { agreement, chance, kappa } = labelAgreement(a, b);
+  close(agreement, 0.7);
+  close(chance, 0.5);
+  close(kappa, 0.4);
+});
+
+test('the joint bootstrap agrees with the single one on the same seed', () => {
+  const rows = Array.from({ length: 40 }, (_, i) => i ** 1.5);
+  const single = bootstrap(rows, mean, { resamples: 500 });
+  const { summary, draws } = jointBootstrap(rows, (r) => ({ mean: mean(r), twice: 2 * mean(r), never: Infinity }), { resamples: 500 });
+  assert.deepEqual(summary.mean, single);
+  assert.deepEqual(summary.never, { estimate: Infinity, ci: [Infinity, Infinity], resamples: 500 });
+  assert.ok(draws.twice.every((v, i) => v === 2 * draws.mean[i]));
+});
+
+test('two groups are drawn without overlap from each word', () => {
+  // Distinct powers of two: a rating used in both groups would show in the sum.
+  const [a, b] = twoGroupMeans([[1, 2, 4, 8], [16, 32, 64, 128]], 2, mulberry32(SEED));
+  assert.equal(2 * a[0] + 2 * b[0], 15);
+  assert.equal(2 * a[1] + 2 * b[1], 240);
+});
+
+test('the panel is worth as many people as reach the same squared correlation', () => {
+  // Nine people with a single-rater reliability of .25 have a reliability of .75.
+  // A panel that correlates with an error-free norm at the root of .75 equals them,
+  // and one that correlates less with a norm of reliability .8 does too.
+  close(peopleEquivalent(Math.sqrt(0.75), 1, 0.25), 9, 1e-9);
+  close(peopleEquivalent(Math.sqrt(0.75 * 0.8), 0.8, 0.25), 9, 1e-9);
+  assert.equal(peopleEquivalent(0.95, 0.9, 0.25), Infinity);
+});
+
+test('variance components split exact word and rater effects', () => {
+  // Rating = word + rater, with no residual: words 0, 2, 4 and raters -1, 0, 1.
+  const word = []; const rater = []; const value = [];
+  for (const w of [0, 1, 2]) for (const p of [0, 1, 2]) { word.push(w); rater.push(p); value.push(2 * w + p - 1); }
+  const parts = varianceComponents({ word, rater, value });
+  // Mean square between words 3 x 4 = 12, within words 1: (12 - 1) / 3.
+  close(parts.word, 11 / 3, 1e-9);
+  close(parts.rater, 1, 1e-9);
+  close(parts.residual, 0, 1e-9);
+  close(parts.r1DifferentRaters, (11 / 3) / (11 / 3 + 1), 1e-9);
+  close(parts.r1SameRaters, 1, 1e-9);
+  assert.equal(parts.linkedSets, 1);
+});
+
+test('variance components are recovered where each list has its own raters', () => {
+  const rand = mulberry32(3);
+  const uniform = (variance) => (rand() - 0.5) * Math.sqrt(12 * variance);
+  const word = []; const rater = []; const value = [];
+  const [lists, words, raters] = [400, 30, 12];
+  for (let l = 0; l < lists; l += 1) {
+    const level = Array.from({ length: raters }, () => uniform(0.5));
+    for (let w = 0; w < words; w += 1) {
+      const strength = uniform(0.1);
+      for (let p = 0; p < raters; p += 1) {
+        word.push(l * words + w); rater.push(l * raters + p); value.push(strength + level[p] + uniform(0.4));
+      }
+    }
+  }
+  const parts = varianceComponents({ word, rater, value });
+  assert.equal(parts.linkedSets, lists);
+  close(parts.word, 0.1, 0.01);
+  close(parts.rater, 0.5, 0.03);
+  close(parts.residual, 0.4, 0.01);
+  close(parts.r1SameRaters, 0.2, 0.02);
 });
