@@ -2,9 +2,10 @@ name: verify-trial
 
 # Reruns the whole validation with the Lancaster trial-level file, which the ci
 # workflow's verify job leaves out: npm run verify -- --require-trial on Linux
-# with the Node release in .node-version. human_benchmark.mjs needs a heap of up
-# to 6 GB, and a GitHub-hosted ubuntu-latest runner for a public repository has
-# 16 GB of memory and 14 GB of disk, enough for the 1.4 GB trial file.
+# with the Node release in .node-version. human_benchmark.mjs and
+# human_sensitivity.mjs need up to about 1.5 GB of memory, and a GitHub-hosted
+# ubuntu-latest runner for a public repository has 16 GB of memory and 14 GB of
+# disk, enough for the 1.4 GB trial file.
 #
 # Both Lancaster files are fetched from the OSF storage addresses in
 # validation/lancaster.mjs into a folder outside the checkout, which
@@ -70,8 +71,8 @@ jobs:
           mem_kib=$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)
           disk_kib=$(df -Pk "$RUNNER_TEMP" | awk 'NR == 2 { print $4 }')
           echo "$(nproc) processors, $((mem_kib / 1048576)) GiB of memory available, $((disk_kib / 1048576)) GiB of disk free in $RUNNER_TEMP"
-          # A 6 GiB heap for human_benchmark.mjs and 1 GiB for the rest.
-          test "$mem_kib" -ge $((7 * 1048576)) || { echo '::error::less than 7 GiB of memory available'; exit 1; }
+          # Up to about 1.5 GB for the trial-level scripts, with room to spare.
+          test "$mem_kib" -ge $((3 * 1048576)) || { echo '::error::less than 3 GiB of memory available'; exit 1; }
           # The trial file, the norms file and the archive the cache step builds.
           test "$disk_kib" -ge $((5 * 1048576)) || { echo '::error::less than 5 GiB of disk free'; exit 1; }
 

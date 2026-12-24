@@ -1,5 +1,5 @@
 // Rerun the whole validation in a scratch copy and check that every output
-// matches the committed one. Nothing in the repository is written: the scripts
+// matches the one in this folder. Nothing in the repository is written: the scripts
 // run inside a temporary copy of src/, validation/ and the word bank, and only
 // their outputs are compared.
 //
@@ -11,14 +11,15 @@
 //   compute.mjs          -> results.json, llm-norms-eng.csv,
 //                           senselex-llm-validation-dataset.json
 //   human_benchmark.mjs  -> human-benchmark-results.json
+//   human_sensitivity.mjs -> human-sensitivity-results.json
 //   criterion.mjs        -> criterion-results.json, panel-vs-human.json
 // The panel itself (raters.json) is model output and is an input here, not a step.
 //
-// sample_words.mjs, human_benchmark.mjs and criterion.mjs need the Lancaster files
-// in SENSELEX_DATA_DIR (see lancaster.mjs). Without the 1.4 GB trial file,
-// human_benchmark.mjs is skipped and criterion.mjs reads the committed
-// human-benchmark-results.json; the report says so. Pass --require-trial to make
-// that a failure instead.
+// All but make_lists.mjs and compute.mjs need the Lancaster files in
+// SENSELEX_DATA_DIR (see lancaster.mjs). Without the 1.4 GB trial file,
+// human_benchmark.mjs and human_sensitivity.mjs are skipped and criterion.mjs reads
+// the committed human-benchmark-results.json; the report says so. Pass
+// --require-trial to make that a failure instead.
 //
 // Files are compared after normalising line endings, since Git on Windows may
 // check text files out with CRLF while the scripts write LF.
@@ -41,7 +42,8 @@ const STEPS = [
   { script: 'sample_words.mjs', outputs: ['words-sample.json'] },
   { script: 'make_lists.mjs', outputs: ['panel-lists.json'] },
   { script: 'compute.mjs', outputs: ['results.json', 'llm-norms-eng.csv', 'senselex-llm-validation-dataset.json'] },
-  { script: 'human_benchmark.mjs', outputs: ['human-benchmark-results.json'], nodeArgs: ['--max-old-space-size=6144'], needsTrial: true },
+  { script: 'human_benchmark.mjs', outputs: ['human-benchmark-results.json'], needsTrial: true },
+  { script: 'human_sensitivity.mjs', outputs: ['human-sensitivity-results.json'], needsTrial: true },
   { script: 'criterion.mjs', outputs: ['criterion-results.json', 'panel-vs-human.json'] },
 ];
 
@@ -62,11 +64,14 @@ let failed = false;
 
 for (const step of STEPS) {
   if (step.needsTrial && !haveTrial) {
-    report.push([step.script, 'skipped', 'trial file absent; later steps use the committed output']);
+    report.push([step.script, 'skipped', 'trial file absent; the committed output is used']);
     continue;
   }
   process.stdout.write(`running ${step.script}...\n`);
-  const run = spawnSync(process.execPath, [...(step.nodeArgs ?? []), join('validation', step.script)], {
+  // The scratch copy holds the committed outputs. Each step's own go first, so that
+  // a file it no longer writes is reported and not compared with itself.
+  for (const output of step.outputs) rmSync(join(scratch, 'validation', output), { force: true });
+  const run = spawnSync(process.execPath, [join('validation', step.script)], {
     cwd: scratch,
     env: { ...process.env, SENSELEX_DATA_DIR: DATA_DIR },
     encoding: 'utf8',
@@ -77,14 +82,18 @@ for (const step of STEPS) {
     break;
   }
   for (const output of step.outputs) {
-    const same = normalised(join(scratch, 'validation', output)) === normalised(join(validation, output));
+    const written = existsSync(join(scratch, 'validation', output));
+    const same = written && normalised(join(scratch, 'validation', output)) === normalised(join(validation, output));
     if (!same) failed = true;
-    report.push([`  ${output}`, same ? 'identical' : 'DIFFERS', '']);
+    report.push([`  ${output}`, same ? 'identical' : written ? 'DIFFERS' : 'NOT WRITTEN', '']);
   }
 }
 
 rmSync(scratch, { recursive: true, force: true });
 process.stdout.write(`\nNode ${process.version}\n`);
 for (const [what, status, note] of report) process.stdout.write(`${what.padEnd(40)} ${status.padEnd(10)} ${note}\n`);
-process.stdout.write(failed ? '\nVerification FAILED\n' : '\nEvery output reproduces the committed file.\n');
+const skipped = report.filter(([, status]) => status === 'skipped').map(([script]) => script);
+if (failed) process.stdout.write('\nVerification FAILED\n');
+else if (skipped.length > 0) process.stdout.write(`\nEvery output that was rerun reproduces the file in this folder. Skipped: ${skipped.join(', ')}.\n`);
+else process.stdout.write('\nEvery output reproduces the file in this folder.\n');
 process.exit(failed ? 1 : 0);

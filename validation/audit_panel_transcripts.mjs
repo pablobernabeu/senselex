@@ -46,6 +46,9 @@ const TERMS = {
   reliability: /reliabilit/i,
   sensorimotor: /sensorimotor/i,
 };
+// The JSON text of a value with its escapes undone, so that a term at the start of
+// a line follows a space and not the n of an escaped line break.
+const plainText = (value) => JSON.stringify(value).replace(/\\(u[0-9a-fA-F]{4}|.)/g, (_, c) => (/^([nrtbf]|u.+)$/.test(c) ? ' ' : c));
 // Where each kind of context came from, named without its content.
 const SOURCE = {
   user: 'relayed request of the session that ran the panel',
@@ -83,10 +86,10 @@ for (const file of transcripts) {
   // the second is the prompt itself), the attachments and the system prompt.
   const contexts = [];
   const firstUser = entries.find((e) => e.type === 'user');
-  if (firstUser) contexts.push(['user', JSON.stringify(firstUser.message.content)]);
+  if (firstUser) contexts.push(['user', plainText(firstUser.message.content)]);
   for (const a of attachments) {
-    if (a.type === 'prompt_snapshot') contexts.push(['prompt_snapshot', JSON.stringify(a.systemPrompt ?? '')]);
-    else contexts.push([a.type, JSON.stringify(a)]);
+    if (a.type === 'prompt_snapshot') contexts.push(['prompt_snapshot', plainText(a.systemPrompt ?? '')]);
+    else contexts.push([a.type, plainText(a)]);
   }
   const termsInContext = {};
   for (const [term, rx] of Object.entries(TERMS)) {

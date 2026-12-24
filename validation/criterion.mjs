@@ -20,9 +20,11 @@
 //
 // 3. EXPLORATORY, reported as such: per-channel agreement on all 300 words, the
 //    head channel under the corrected wording, stability across model versions on
-//    the 54 overlap words, the zero pile-up, and H2 and H1b as the analysis
-//    script pushed with Amendment 1 computed them, with reliabilities estimated
-//    on all 300 words.
+//    the 54 overlap words, the zero pile-up, H2 and H1b as the analysis script
+//    pushed with Amendment 1 computed them, with reliabilities estimated on all 300
+//    words, intervals for the corrected correlations and for how much the
+//    correction reduces the gap, and how many people the panel is worth as an
+//    estimate of the human norm.
 //
 // No participants and no ethical review: every human value is published data.
 //
@@ -49,7 +51,7 @@ import {
   modalityExclusivity,
 } from '../src/domain/norms.js';
 import { PERCEPTUAL_DIMENSIONS, ACTION_DIMENSIONS, ALL_DIMENSIONS } from '../src/domain/dimensions.js';
-import { pearson, spearman, fisherCi, bootstrap, mean, reliabilityOfMeans, disattenuate, singleRaterReliability } from './stats.mjs';
+import { pearson, spearman, fisherCi, bootstrap, jointBootstrap, labelAgreement, mean, peopleEquivalent, reliabilityOfMeans, disattenuate, singleRaterReliability } from './stats.mjs';
 import { verifiedLancasterPath, readNormsCsv, columnIndex } from './lancaster.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -348,8 +350,18 @@ const allWords = {
     return { pearson: r, ci: fisherCi(r, rows.length) };
   })(),
   dominantAgreement: (() => {
-    const agree = allRows.filter((x) => derived(x.m).dom === derived(x.h).dom).length;
-    return { matches: agree, of: allRows.length, proportion: agree / allRows.length };
+    const people = allRows.map((x) => derived(x.h).dom);
+    const panelLabels = allRows.map((x) => derived(x.m).dom);
+    const agree = panelLabels.filter((label, i) => label === people[i]).length;
+    // The match is judged against chance and against always naming the modality
+    // that dominates most often in the human norms.
+    const { kappa } = labelAgreement(panelLabels, people);
+    const timesNamed = (label) => people.filter((l) => l === label).length;
+    const commonest = PERCEPTUAL_DIMENSIONS.reduce((a, b) => (timesNamed(b) > timesNamed(a) ? b : a));
+    return {
+      matches: agree, of: allRows.length, proportion: agree / allRows.length, kappa,
+      alwaysCommonest: { modality: commonest, matches: timesNamed(commonest), proportion: timesNamed(commonest) / people.length },
+    };
   })(),
   means: {
     machineMaxStrength: mean(allRows.map((x) => derived(x.m).max)),
@@ -358,6 +370,44 @@ const allWords = {
     humanExclusivity: mean(allRows.map((x) => derived(x.h).excl).filter((v) => v !== null)),
   },
 };
+
+// Intervals for figures that the tests above give without one, all from the same
+// resamples of the 246 words. The reliabilities are held at their full-sample
+// values, as for H1b; human_sensitivity.mjs repeats the reduction of the gap with
+// the reliabilities estimated anew in every resample.
+const conf = rowsFor(machineMeans(null), 'confirmatory');
+const { summary: joint, draws } = jointBootstrap(conf, (rows) => {
+  const observed = Object.fromEntries(ALL_DIMENSIONS.map((d) => [d, agreement(rows, d, pearson)]));
+  const corrected = Object.fromEntries(ALL_DIMENSIONS.map((d) => [d, disattenuate(observed[d], reliabilities[d].machine, reliabilities[d].human)]));
+  const gap = (v) => mean(PERCEPTUAL_DIMENSIONS.map((d) => v[d])) - mean(ACTION_DIMENSIONS.map((d) => v[d]));
+  return {
+    reduction: gap(observed) - gap(corrected),
+    ...Object.fromEntries(ALL_DIMENSIONS.flatMap((d) => [
+      [`corrected.${d}`, corrected[d]],
+      [`people.${d}`, peopleEquivalent(observed[d], reliabilities[d].human, humanConfirmatory[d].r1)],
+    ])),
+  };
+});
+const channelsOf = (prefix) => Object.fromEntries(ALL_DIMENSIONS.map((d) => [d, joint[`${prefix}.${d}`]]));
+const correctedDraws = ALL_DIMENSIONS.map((d) => draws[`corrected.${d}`]);
+const lowestIn = (d) => {
+  const own = draws[`corrected.${d}`];
+  return own.filter((v, b) => correctedDraws.every((other) => other === own || v < other[b])).length / own.length;
+};
+const intervals = {
+  words: conf.length,
+  reductionOfGap: joint.reduction,
+  correctedByChannel: channelsOf('corrected'),
+  lowestCorrectedInResamples: Object.fromEntries(ALL_DIMENSIONS.map((d) => [d, lowestIn(d)])),
+  // How many people's mean would agree with the norm as well as the panel's does.
+  panelWorthInPeople: channelsOf('people'),
+};
+process.stdout.write(`\nThe correction reduces the Pearson gap by ${joint.reduction.estimate.toFixed(3)} [${joint.reduction.ci.map((v) => v.toFixed(3)).join(', ')}]\n`);
+for (const d of ALL_DIMENSIONS) {
+  const c = joint[`corrected.${d}`];
+  const p = joint[`people.${d}`];
+  process.stdout.write(`  ${d.padEnd(14)} corrected r ${c.estimate.toFixed(2)} [${c.ci.map((v) => v.toFixed(2)).join(', ')}]  the panel is worth ${p.estimate.toFixed(1)} people [${p.ci.map((v) => v.toFixed(1)).join(', ')}]\n`);
+}
 
 // Stability across model versions: the pilot's means against this panel's, on the
 // 54 overlap words. Model and wording both changed, so this bounds how far
@@ -429,6 +479,7 @@ const summary = {
     modelStabilityOnOverlap: { words: overlap.length, byChannel: stability },
     h2OnAllWords: { byChannel: h2AllWords, machineHigherOnEveryChannel: h2AllWordsHigherEverywhere },
     h1bWithAllWordsReliabilities: { corrected: h1bAllWords, verdict: h1bAllWordsVerdict, reliabilitiesOfMeans: reliabilitiesAllWords },
+    intervals,
     zerosAndLevels: {
       cells: zeroCells,
       machineMeanZero: zeroMachine,
@@ -447,6 +498,6 @@ const perWord = allRows.map((r) => ({
   set: setOf.get(r.word),
   machine: Object.fromEntries(ALL_DIMENSIONS.map((d) => [d, round3(r.m[d])])),
   human: Object.fromEntries(ALL_DIMENSIONS.map((d) => [d, round3(r.h[d])])),
-})).sort((a, b) => a.word.localeCompare(b.word));
+})).sort((a, b) => a.word.localeCompare(b.word, 'en'));
 writeFileSync(resolve(here, 'panel-vs-human.json'), `${JSON.stringify(perWord, null, 1)}\n`);
 process.stdout.write('\nWrote criterion-results.json\n');

@@ -16,6 +16,10 @@
 // evenly spaced words from each band sorted by frequency, so rerunning the
 // script reproduces the sample exactly.
 //
+// The bank word 'grape' was not eligible, because the published norms write it
+// with a trailing space ('GRAPE ') and this script does not trim it. Trimming it
+// now would change 12 of the 300 words, which the panel has already rated.
+//
 // Run from the repository root:  node validation/sample_words.mjs
 // Reads the pilot sample from validation/pilot/words-sample-pilot.json and the
 // Lancaster norms from SENSELEX_DATA_DIR (default: validation/), checked against
@@ -54,7 +58,7 @@ const eligible = bank.filter((w) =>
   typeof w[1] === 'number' && typeof w[2] === 'number' && w[2] > 0 && lancaster.has(w[0].toLowerCase()));
 
 function evenlySpaced(list, n) {
-  const sorted = [...list].sort((a, b) => a[2] - b[2] || a[0].localeCompare(b[0]));
+  const sorted = [...list].sort((a, b) => a[2] - b[2] || a[0].localeCompare(b[0], 'en'));
   if (n >= sorted.length) return sorted;
   const step = sorted.length / n;
   return Array.from({ length: n }, (_, i) => sorted[Math.floor(i * step + step / 2)]);
@@ -70,7 +74,7 @@ for (let b = 0; b < BANDS; b += 1) {
   for (const w of kept) items.push({ word: w[0], concreteness: w[1], zipf: w[2], band: b + 1, set: 'overlap' });
   for (const w of fresh) items.push({ word: w[0], concreteness: w[1], zipf: w[2], band: b + 1, set: 'confirmatory' });
 }
-items.sort((a, b) => a.word.localeCompare(b.word));
+items.sort((a, b) => a.word.localeCompare(b.word, 'en'));
 
 const counts = { overlap: items.filter((i) => i.set === 'overlap').length, confirmatory: items.filter((i) => i.set === 'confirmatory').length };
 const out = {

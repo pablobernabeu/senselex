@@ -22,7 +22,10 @@ estimates single-rater reliability for each channel, on every word with enough k
 split halves of a fixed size stepped down with the Spearman–Brown formula. It
 turns this estimate into the number of raters a new norming study needs for a
 target reliability. The projection is checked directly against disjoint groups
-of raters at several panel sizes.
+of raters at several panel sizes. `human_sensitivity.mjs` then varies one thing
+at a time: the words (abstract or concrete ones), the measure (the derived ones a
+study reports for each word), the coefficient (Spearman's ρ) and the design (the
+same people rating every word, or each person's own mean subtracted).
 
 Study 3 is an exploratory study of a simulated panel. Twelve simulated raters,
 each a language model given a lay persona and the Lancaster instructions, rated
@@ -34,7 +37,11 @@ the hypotheses against the human norms, each on the 246 words of the
 `confirmatory` set (words no simulated rater had rated before), as
 `PREDICTIONS.md` specifies. H2 compares the two panels, simulated and human, on
 the same words: the confirmatory words that both rated at least twelve times,
-listed per channel in `human-benchmark-results.json`.
+listed per channel in `human-benchmark-results.json`. `criterion.mjs` also says how
+many people the panel is worth as an estimate of the human norm, and
+`human_sensitivity.mjs` sets the panel's comparisons beside the same comparisons
+between groups of people. These additions were made for version 0.3.1, after the
+results were known, and are exploratory like the rest of the study.
 
 Machine ratings are never a substitute for human norms and must never be pooled
 with them. Every rating in `senselex-llm-validation-dataset.json` is marked as
@@ -68,14 +75,15 @@ From the repository root:
 
 ```
 npm run verify     # rerun every step in a scratch copy and compare with the committed outputs
-npm run validate   # rerun compute, human_benchmark and criterion in place
+npm run validate   # rerun compute, human_benchmark, human_sensitivity and criterion in place
 ```
 
 `npm run verify` writes nothing in the repository and exits non-zero if any
 output differs from the committed file. Without the trial file, it skips
-`human_benchmark.mjs` and says so. The flag `--require-trial`
-(`node validation/verify.mjs --require-trial`) turns that into a failure. The
-trial-level analysis takes a few minutes and up to 6 GB of memory.
+`human_benchmark.mjs` and `human_sensitivity.mjs` and says so. The flag
+`--require-trial` (`node validation/verify.mjs --require-trial`) turns that into a
+failure. The two trial-level analyses take a few minutes each and up to about 1.5 GB of
+memory.
 
 Every random step (list order, split halves, bootstrap resamples) is seeded from
 the one seed fixed in `PREDICTIONS.md` and set in `stats.mjs`, and the exported
@@ -90,7 +98,7 @@ on main, it can also be started on any branch with 'Run workflow' on the
 repository's Actions tab.
 
 The workflow stops before downloading anything if Node is not the release in
-`../.node-version` or the runner has less than 7 GiB of memory available or less
+`../.node-version` or the runner has less than 3 GiB of memory available or less
 than 5 GiB of disk free. It fetches both Lancaster files from the addresses
 above into a folder outside the checkout and checks them against the checksums
 in `lancaster.mjs` before the run. It keeps them in the Actions cache, under a
@@ -109,6 +117,7 @@ results on your own machine, use the commands above.
 | collection (`run_panel.workflow.js`) | `panel-lists.json`, the prompt in `rater-prompt.md` | `raters.json` |
 | `compute.mjs` | `raters.json`, `words-sample.json` | `results.json`, `llm-norms-eng.csv`, `senselex-llm-validation-dataset.json` |
 | `human_benchmark.mjs` | both Lancaster files, `words-sample.json`, `raters.json` | `human-benchmark-results.json` |
+| `human_sensitivity.mjs` | both Lancaster files, the English bank in `../web-static/words.js`, `words-sample.json`, `raters.json`, `human-benchmark-results.json` | `human-sensitivity-results.json` |
 | `criterion.mjs` | the Lancaster norms, `raters.json`, `words-sample.json`, `results.json`, `human-benchmark-results.json`, `pilot/raters-pilot.json`, `pilot/criterion-results-pilot.json` | `criterion-results.json`, `panel-vs-human.json` |
 
 `stats.mjs` holds the statistics every script shares, including the single
@@ -131,7 +140,9 @@ The eleven channel names are the same in every file: the perceptual channels
 effectors `mouth_throat`, `hand_arm`, `foot_leg`, `head` (excluding the mouth) and
 `torso`. Ratings run from 0 (not at all) to 5 (greatly).
 
-`words-sample.json`, one entry per word in `items`:
+`words-sample.json`: `language` is the language code, `source` names the bank and
+the filters and `design` describes the sampling in words. `items` has one entry
+per word:
 
 | Field | Meaning |
 |:---|:---|
@@ -157,7 +168,8 @@ of the rater at index i of `personas.json`, counting from 0, were shuffled with
 and sampling settings) and names the files that defined the prompt, personas,
 lists and sample. Its `preregistration` entry, which `results.json` repeats,
 names `PREDICTIONS.md`, calls the branch that holds it public and gives the
-times recorded in the plan's commits. 'Status of the plan' below gives the times
+times recorded in the plan's commits. `design` gives the numbers of raters, words,
+lists, words per list (`listSize`) and channels (`dimensions`). 'Status of the plan' below gives the times
 GitHub received them and what is known of the repository's visibility. `raters`
 holds one entry per rater, with its `rater` code, its `persona` and its
 `ratings`. Each rating has the `word`, the `list` (1 to 5) and `position` (1 to
@@ -198,9 +210,9 @@ and `ts` (midnight UTC on the collection date, in milliseconds since 1970). The
 file has no `skips` and leaves out the 43 judgements marked 'don't know', which
 only `raters.json` records.
 
-`results.json`, `human-benchmark-results.json` and `criterion-results.json` hold
-the statistics reported in the paper. The reliability blocks in `results.json`
-and `human-benchmark-results.json` come from `singleRaterReliability` in
+`results.json`, `human-benchmark-results.json`, `human-sensitivity-results.json`
+and `criterion-results.json` hold the statistics reported in the paper. The
+reliability blocks in `results.json` and `human-benchmark-results.json` come from `singleRaterReliability` in
 `stats.mjs`. The function uses only the words with at least 2k ratings on the
 channel, and `words` counts them. For each of these words, 2k of its ratings on
 the channel are drawn at random and split into two halves of k (`halfSize`). The
@@ -230,6 +242,24 @@ the words' rater counts on the channel, and the second is that harmonic mean.
 | `designTable.<channel>` | Study 2. `r1` from halves of eight ratings, averaged over 50 splits, on the `words` of the lexicon with at least sixteen known ratings on the channel. `ratersFor80` and `ratersFor90`: the raters a mean needs to reach a reliability of .80 and .90. `reliabilityAt`: the projected reliability of a mean of 5, 10, 15 and 20 raters. `empiricalCheck`, keyed by a group size k of 2, 4, 6 and 10: the `observed` correlation between the means of two disjoint groups of k raters, the `predicted` Spearman–Brown value and the `words` with at least 2k ratings |
 | `derivedMeasuresBySubsample` | one entry per k of 3, 5, 8, 10 and 12. `maxStrength` correlates, across words, the maximum perceptual strength computed from k randomly drawn Lancaster raters of a panel word with the same measure computed from the word's remaining raters, and `exclusivity` does the same for modality exclusivity. `words` counts the panel words with at least k + 2 known perception responses, the only words used |
 
+`human-sensitivity-results.json`, from `human_sensitivity.mjs`. Unless stated
+otherwise, two disjoint groups of eight people (`halfSize`) are drawn at random for
+each word with at least sixteen known ratings, and the figure is averaged over
+`splits` random draws. `r1`, `ratersFor80` and `reliabilityAt20` have the same
+meaning as above.
+
+| Key | Meaning |
+|:---|:---|
+| `source` | the trial-level file read, with its OSF name and SHA-256 |
+| `rankOrder.byChannel.<channel>` | the correlation between the means of the two groups over the lexicon, as `pearson` and as `spearman`, and the `words` it rests on |
+| `derivedMeasures` | the same for the measures derived from the six perceptual means, over `words` of the lexicon. For `maximumPerceptualStrength` and `modalityExclusivity`: `pearson`, the raters and reliability it implies, and `empiricalCheck` as in `designTable`, since the Spearman–Brown formula holds only roughly for a measure that is not a mean. For `dominantModality`: the proportion of words on which the two groups name the same one (`agreement`), the proportion expected by `chance` and Cohen's `kappa`, over the words for which both have one. `overstatement.byPanelSize`: how far the mean of each measure from 3, 5, 8 or 12 people lies above the same from all the word's known raters (`medianRaters` of them) |
+| `concreteness` | reliability in the suite's English bank, over the words with at least sixteen known ratings: the `wholeBank` and its `abstract`, `middle` and `concrete` thirds, cut at `cutoffsPerception` and `cutoffsAction` on the scale of 1 to 5. Each interval (`ratersFor80Ci`, `reliabilityAt20Ci`) is a 95% percentile interval over `resamples` bootstrap resamples of the words |
+| `raterLevel.byChannel.<channel>` | the variance of the ratings divided into that between words (`word`), between raters in their overall level (`rater`) and the rest (`residual`), over the words of the lexicon with two or more known ratings, without the ten words that every Lancaster list shared. `words`, `raters` (a rater is one person's pass through one list), `ratings` and `linkedSets` (sets of words and raters that share none with the others) give the size. `raterShareWithinWords`: the share of the variation among a word's ratings that is due to the raters' levels, and `panelRaterShareWithinWords` the same for the simulated panel, on its 300 words. `r1DifferentRaters` and `ratersFor80DifferentRaters`: different people rate each word, as in the Lancaster collection. `r1SameRaters` and `ratersFor80SameRaters`: the same people rate every word, so their levels cancel. `groupsOfTen`: the correlation between the means of two groups of ten people as rated (`raw`) and after subtracting from each rating the person's mean over the other words of the list (`centred`), over the `words` with at least twenty known ratings |
+| `panelBesidePeople` | on the `words` of the 300 with at least sixteen known perception ratings, the agreement on dominant modality (`agreement`, `chance`, `kappa`) and the correlations on the two other derived measures between one group of eight people and a second (`peopleWithPeople`), and between the simulated panel and that second group (`panelWithPeople`) |
+| `amongPanelZeros.<channel>` | the reliability of the human means among the `words` of the 300 whose panel mean on the channel is 0: `r1` from halves of six, over the `wordsWithTwelve` known ratings or more, and `reliabilityOfPublishedMeans` at the harmonic mean number of raters (`harmonicRaters`). Both reliabilities are null where fewer than ten words qualify |
+| `zerosAtPanelSize` | over the word–channel pairs with at least as many people as simulated raters (`cellsWithEnoughPeople` of `cells`): how often every simulated rater answered 0 (`machine`), how often every person did (`allPeople`) and how often as many people as there were simulated raters, drawn at random, would all have done so (`peopleAtPanelSize`, an exact probability) |
+| `gapReduction` | H1b with both reliabilities estimated anew in every resample: the difference between the perceptual and action channels in Pearson's r (`uncorrected`), the same once corrected for attenuation (`corrected`) and the `reduction` from one to the other |
+
 `criterion-results.json`, from `criterion.mjs`:
 
 | Key | Meaning |
@@ -240,10 +270,11 @@ the words' rater counts on the channel, and the second is that harmonic mean.
 | `preregistered.confirmatory` | the tests on the confirmatory words (`confirmatoryWords` gives their number), with a blank channel read as not judged: `perChannel` agreement (`n`, `spearman`, `pearson` and `pearsonCi`, a 95% Fisher-z interval), `H1`, `H1b` (`uncorrectedPearsonGap`, `corrected`, `correctedByChannel`) and `H3` (machine minus human `maxStrengthGap` and `exclusivityGap`), each with its `verdict` |
 | `preregistered.sensitivityBlankAsZero` | the same with a blank channel read as 0 (identical here, since the panel left no channel blank) |
 | `preregistered.H2` | `byChannel` gives the number of `words` in the channel's `wordSet`, the `machine` and `human` single-rater reliability on those words and their `difference`. `machineHigherOnEveryChannel` says whether the machine value is higher on every channel |
-| `exploratory` | `allWords`: agreement on all 300 words. `headChannel`: the head channel's agreement on all 300 words beside the pilot's head correlation on its 60 words. `modelStabilityOnOverlap`: pilot against panel means on the overlap words. `h2OnAllWords` and `h1bWithAllWordsReliabilities`: H2 and H1b as computed by the analysis script pushed with Amendment 1. `zerosAndLevels`: for each panel, how often each channel's mean is exactly 0 and the channel's mean level |
+| `exploratory` | `allWords`: agreement on all 300 words. Its `dominantAgreement` gives, beside the words on which the dominant modality matches, Cohen's `kappa` and the match that always naming the commonest human modality would reach (`alwaysCommonest`). `intervals`: figures from the same bootstrap resamples of the 246 confirmatory words, with the reliabilities held fixed. They are `reductionOfGap` (how much the correction for attenuation takes off the gap in Pearson's r), `correctedByChannel`, `lowestCorrectedInResamples` (the proportion of resamples in which each channel has the lowest corrected correlation) and `panelWorthInPeople` (the number of people whose mean would agree with the human norm as closely as the panel's mean does; `peopleEquivalent` in `stats.mjs`). `headChannel`: the head channel's agreement on all 300 words beside the pilot's head correlation on its 60 words. `modelStabilityOnOverlap`: pilot against panel means on the overlap words. `h2OnAllWords` and `h1bWithAllWordsReliabilities`: H2 and H1b as computed by the analysis script pushed with Amendment 1. `zerosAndLevels`: for each panel, how often each channel's mean is exactly 0 and the channel's mean level |
 
 A bootstrap result gives the full-sample `estimate` and a 95% percentile interval
-`ci` from 10,000 resamples seeded with the seed fixed in `PREDICTIONS.md`.
+`ci` from 10,000 resamples (2,000 in `human-sensitivity-results.json`) seeded with
+the seed fixed in `PREDICTIONS.md`.
 `resamples` is the number of resamples whose statistic was defined.
 
 ## The panel itself
@@ -284,7 +315,10 @@ records which matched and where. Five matched in every call: `hypothesisLabel`,
 commit titles, which called the plan a preregistration and named H1b and the
 Lancaster protocol), `hypothesis` in the descriptions of the installed skills
 and `sensorimotor` in the memory index. `pilot`, `xuEtAl`, `spearman` and
-`reliability` never matched. A search for these terms does not by itself show
+`reliability` never matched. In that run, the patterns for `pilot` and `xuEtAl`
+could not see a term at the start of a line or after a tab, so for these two the
+search is incomplete. The script has since been corrected, but not run again on
+the transcripts. A search for these terms does not by itself show
 that the context held no prediction, no pilot result and no Lancaster value. The
 transcripts keep each call's reasoning block but not its text, so whether that
 context influenced a judgement cannot be checked directly. The transcripts
