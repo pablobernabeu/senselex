@@ -435,11 +435,13 @@
     const tx=db.transaction("answers","readwrite",{durability:"strict"}), request=work(tx.objectStore("answers"));
     tx.oncomplete=()=>done(request&&request.result); tx.onabort=()=>done(); } catch { done(); } }));
   function remember(kind,rec){ const entry={kind,id:rec.id,at:Date.now(),rec:{...rec}}; inJournal(store=>store.put(entry)); }
-  function forget(kind,records){ const ids=records.map(r=>r.id); if (ids.length) inJournal(store=>{ for (const id of ids) store.delete([kind,id]); }); }
   // One person's answer to one item in one study is one record, whatever its id.
   // Local storage can hold it under an older id, from before a reset that never
   // reached the disk, and nobody may count twice.
   const sameItem=(a,b)=>["language","participant","conceptId","source","task","word","cue"].every(k=>(a[k]??null)===(b[k]??null)) && (a.study||"")===(b.study||"") && (a.atlas||"")===(b.atlas||"");
+  // As in clearSkip, an answer on a link that names no study and no Atlas replaces
+  // the person's earlier skips of the item in every study.
+  const answeredLater = s => (s.task==="rating" ? data.ratings : data.responses).some(r=>!r.study && !r.atlas && r.ts>s.ts && r.language===s.language && r.participant===s.participant && r.conceptId===s.conceptId && (s.task==="rating" ? r.word===s.word : r.cue==null||s.cue==null||r.cue===s.cue));
   async function recover(){
     const entries=await inJournal(store=>store.getAll())||[], back=new Map(), spent=[];
     entries.sort((a,b)=>a.rec.ts-b.rec.ts);
@@ -452,6 +454,7 @@
       back.set(rec,entry); }
     if (!back.size && !spent.length) return;
     // A skip that was answered later is no answer to put back.
+    data.skips=data.skips.filter(s=>!back.has(s)||!answeredLater(s));
     dropAnsweredSkips();
     const kept=new Set([...data.ratings,...data.responses,...data.skips]), restored=[];
     for (const [rec,entry] of back) (kept.has(rec) ? restored : spent).push(entry);
@@ -656,9 +659,7 @@
     const rec={id:uuid(),task,language:code,conceptId:item.conceptId,participant:p,source:"browser",ts:Date.now()};
     if (task==="rating") rec.word=item.word; else rec.cue=item.gloss;
     data.skips.push(stamp(rec)); save(); remember("skips",rec); }
-  function clearSkip(task,code,p,item){
-    const gone=data.skips.filter(s=>s.task===task&&s.language===code&&s.participant===p&&(inStudy(s)||(!STUDY.sid&&!s.study&&!s.atlas))&&isFor(task,s,item));
-    data.skips=data.skips.filter(s=>!gone.includes(s)); forget("skips",gone); }
+  const clearSkip = (task,code,p,item) => { data.skips=data.skips.filter(s=>!(s.task===task&&s.language===code&&s.participant===p&&(inStudy(s)||(!STUDY.sid&&!s.study&&!s.atlas))&&isFor(task,s,item))); };
   // As in the app, an answer supersedes a skip of the same item by the same
   // participant in the same study, wherever the two records came from. A naming
   // record without a cue stands for every item with its concept id, and a skip with

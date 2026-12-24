@@ -420,7 +420,7 @@ async function crashBackTo(page, earlier, link) {
 }
 const submitted = (page) => page.waitForFunction(() => !recovering && /nothing waiting/.test(document.querySelector('#c-study').textContent));
 const back = async (page, times) => { for (let i = 0; i < times; i += 1) await page.click('#c-area button:has-text("Previous")'); };
-const unknown = (page) => page.click('#c-area button:has-text("Don\'t know this word")');
+const unknown = (page) => page.click('#c-area button:is(:has-text("Don\'t know this word"), :has-text("No name given"))');
 const journalled = (page) => page.evaluate(() => inJournal((store) => store.getAll()));
 
 browserTest('answers that a crash kept from the disk are put back', async (open) => {
@@ -457,7 +457,6 @@ browserTest('answers that a crash kept from the disk are put back', async (open)
 
     // An entry leaves the journal once local storage has held its answer for a day,
     // counted from when the answer was put back.
-    assert.equal((await journalled(page)).length, 6);
     await page.evaluate(() => inJournal((store) => { store.openCursor().onsuccess = ({ target: { result } }) => { if (result) { result.update({ ...result.value, at: Date.now() - 2 * 864e5, rec: { ...result.value.rec, ts: result.value.rec.ts - 2 * 864e5 } }); result.continue(); } }; }));
     await crashBackTo(page, earlier.replace(/"ratings":\[.*?\]/, '"ratings":[]'), link);
     await page.goto(link);
@@ -523,12 +522,25 @@ browserTest('a word rated after it was unknown on another link stays rated', asy
   await unknown(page);
   await page.goto(link);
   await rate(page, 1);
+  await page.goto(`${link.replace('rating', 'naming')}&STUDY_ID=S1`);
+  await unknown(page);
+  await page.goto(link.replace('rating', 'naming'));
+  await page.fill('#cn-name', 'ura');
+  await save(page);
   for (let i = 0; i < 2; i += 1) {
     await page.goto(link);
     await page.waitForFunction(() => !recovering);
-    const { ratings, skips } = await stored(page);
-    assert.deepEqual([ratings.length, skips.length], [1, 0]);
+    const { ratings, responses, skips } = await stored(page);
+    assert.deepEqual([ratings.length, responses.length, skips.length], [1, 1, 0]);
   }
+  // A word marked as unknown in a study after it was rated elsewhere stays marked.
+  await page.goto(`${link}&STUDY_ID=S1`);
+  await unknown(page);
+  const { skips } = await stored(page);
+  await page.evaluate(() => { data.skips = []; save(); });
+  await page.goto(link);
+  await page.waitForFunction(() => !recovering);
+  assert.deepEqual((await stored(page)).skips, skips);
 });
 
 browserTest('a crash after a reset does not make one person count twice', async (open) => {
