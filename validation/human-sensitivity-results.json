@@ -72,6 +72,7 @@
     "words": 31436,
     "maximumPerceptualStrength": {
       "pearson": 0.5498997341746185,
+      "spearman": 0.5488106501244909,
       "r1": 0.13248355401551049,
       "ratersFor80": 27,
       "ratersFor90": 59,
@@ -101,6 +102,7 @@
     },
     "modalityExclusivity": {
       "pearson": 0.5225736216236065,
+      "spearman": 0.48713799600182595,
       "r1": 0.12035363178631202,
       "ratersFor80": 30,
       "ratersFor90": 66,
@@ -138,20 +140,20 @@
       "medianRaters": 18,
       "byPanelSize": {
         "3": {
-          "maximumPerceptualStrength": 0.13404912876320732,
-          "modalityExclusivity": 0.06344363533535041
+          "maximumPerceptualStrength": 0.14763811379098962,
+          "modalityExclusivity": 0.06639772471477638
         },
         "5": {
-          "maximumPerceptualStrength": 0.06833678198456652,
-          "modalityExclusivity": 0.03266370696537296
+          "maximumPerceptualStrength": 0.0920023246744759,
+          "modalityExclusivity": 0.041206071510448354
         },
         "8": {
-          "maximumPerceptualStrength": 0.033087386387162444,
-          "modalityExclusivity": 0.016564488341719592
+          "maximumPerceptualStrength": 0.05798758043220654,
+          "modalityExclusivity": 0.025823146018506712
         },
         "12": {
-          "maximumPerceptualStrength": 0.012725911220686618,
-          "modalityExclusivity": 0.007159763119850829
+          "maximumPerceptualStrength": 0.038005977598936654,
+          "modalityExclusivity": 0.01708852842217045
         }
       }
     }

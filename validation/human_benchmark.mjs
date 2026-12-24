@@ -285,6 +285,7 @@ const results = {
     trialWordsAbsentFromPublished: inTrialNotPublished,
     ratingsRead: trial.rows,
     unknownRatings: trial.unknown,
+    repeatedResponses: trial.repeated,
   },
   humanReliabilityOnPanelWords: humanOnSample,
   humanReliabilityOnConfirmatoryWords: humanOnConfirmatory,

@@ -200,7 +200,7 @@
           "resamples": 10000
         },
         "verdict": "consistent with a reliability artefact",
-        "note": "Reliabilities held fixed inside the bootstrap, so the interval is somewhat too narrow.",
+        "note": "Reliabilities held fixed inside the bootstrap, as planned. The plan expected this to make the interval somewhat too narrow. With the reliabilities estimated anew, it is slightly narrower still (gapReduction in human-sensitivity-results.json).",
         "correctedByChannel": {
           "touch": 0.8934545990454833,
           "hearing": 0.7934720549069159,
@@ -367,7 +367,7 @@
           "resamples": 10000
         },
         "verdict": "consistent with a reliability artefact",
-        "note": "Reliabilities held fixed inside the bootstrap, so the interval is somewhat too narrow.",
+        "note": "Reliabilities held fixed inside the bootstrap, as planned. The plan expected this to make the interval somewhat too narrow. With the reliabilities estimated anew, it is slightly narrower still (gapReduction in human-sensitivity-results.json).",
         "correctedByChannel": {
           "touch": 0.8934545990454833,
           "hearing": 0.7934720549069159,

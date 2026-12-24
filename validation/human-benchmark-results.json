@@ -358,7 +358,11 @@
     "tolerance": 0.000001,
     "trialWordsAbsentFromPublished": 247,
     "ratingsRead": 10495805,
-    "unknownRatings": 614026
+    "unknownRatings": 614026,
+    "repeatedResponses": {
+      "responses": 227,
+      "words": 67
+    }
   },
   "humanReliabilityOnPanelWords": {
     "touch": {

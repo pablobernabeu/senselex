@@ -80,6 +80,7 @@ test('a repeated response is read by the same rule as before', async () => {
   assert.deepEqual(trial.known('A', 'Perception'), [{ touch: 1 }]);
   assert.deepEqual(trial.known('A', 'Action'), [{ head: 1 }, { head: 5 }]);
   assert.deepEqual(trial.responses('A', 'Action'), ['A1', 'A1']);
+  assert.deepEqual(trial.repeated, { responses: 2, words: 1 });
 });
 
 test('a trial file that the reader would misread stops the run', async () => {

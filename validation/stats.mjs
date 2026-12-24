@@ -240,7 +240,8 @@ export function reliabilityOfMeans(r1, raterCounts) {
 export const disattenuate = (r, relA, relB) => r / Math.sqrt(relA * relB);
 
 // How many people the panel is worth as an estimate of the human norm: the number
-// whose mean would agree with the norm as closely as the panel's mean does. Trott
+// whose mean would agree with the norm as closely as the panel's mean does, when r1
+// is the reliability of one rater with different people rating each word. Trott
 // (2024, https://doi.org/10.1162/opmi_a_00144) counts the same thing directly and
 // calls it the number needed to beat. Here it follows from the reliabilities. The
 // squared correlation with an error-free human norm is r^2 over the reliability of

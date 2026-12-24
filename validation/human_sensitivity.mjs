@@ -118,7 +118,7 @@ function twoGroupsDerived(words, k, rand) {
     return [derived(pool.slice(0, k)), derived(pool.slice(k, 2 * k))];
   });
 }
-const correlate = (pairs, measure) => pearson(pairs.map(([a]) => a[measure]), pairs.map(([, b]) => b[measure]));
+const correlate = (pairs, measure, coefficient = pearson) => coefficient(pairs.map(([a]) => a[measure]), pairs.map(([, b]) => b[measure]));
 // Agreement on the dominant modality, over the words on which both have one. A
 // group whose ratings of a word are all zero has none.
 const dominance = (pairs) => {
@@ -133,7 +133,10 @@ const derivedMeasures = (() => {
   const rand = mulberry32(SEED);
   const eight = averageOver(SPLITS, () => {
     const pairs = twoGroupsDerived(words, HALF, rand);
-    return { ...Object.fromEntries(MEASURES.map((m) => [m, correlate(pairs, m)])), ...dominance(pairs) };
+    return {
+      ...Object.fromEntries(MEASURES.flatMap((m) => [[m, correlate(pairs, m)], [`${m} rho`, correlate(pairs, m, spearman)]])),
+      ...dominance(pairs),
+    };
   });
   // Neither measure is a mean, so Spearman-Brown holds for them only roughly. The
   // projection is therefore checked against groups of other sizes.
@@ -146,6 +149,7 @@ const derivedMeasures = (() => {
     const r1 = singleRaterFrom(eight[m], HALF);
     out[m] = {
       pearson: eight[m],
+      spearman: eight[`${m} rho`],
       r1,
       ratersFor80: ratersFor(r1, 0.8),
       ratersFor90: ratersFor(r1, 0.9),
@@ -158,8 +162,11 @@ const derivedMeasures = (() => {
   process.stdout.write(`  dominant modality: ${eight.agreement.toFixed(3)}, kappa ${eight.kappa.toFixed(3)}\n`);
 
   // Both measures rise when noise pulls the means of a word apart, so a small
-  // panel overstates them: the mean of a measure from k raters minus the same from
-  // all the word's known raters.
+  // panel overstates them. Setting k of a word's raters against all of them would
+  // understate by how much, because the measure from all of them carries the same
+  // error. The word's raters are therefore treated as the population: k ratings are
+  // drawn from them with replacement, SPLITS times over, and the measure from all of
+  // them is the truth.
   out.overstatement = {
     words: words.length,
     medianRaters: median(words.map((w) => vectorsOf.Perception.get(w).length)),
@@ -167,8 +174,8 @@ const derivedMeasures = (() => {
       const generator = mulberry32(SEED + k);
       const differences = words.map((w) => {
         const vectors = vectorsOf.Perception.get(w);
-        const few = derived(shuffleInPlace([...vectors], generator).slice(0, k));
         const all = derived(vectors);
+        const few = averageOver(SPLITS, () => derived(Array.from({ length: k }, () => vectors[Math.floor(generator() * vectors.length)])));
         return MEASURES.map((m) => few[m] - all[m]);
       });
       return [k, Object.fromEntries(MEASURES.map((m, i) => [m, mean(differences.map((row) => row[i]))]))];

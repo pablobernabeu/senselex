@@ -284,7 +284,7 @@ function hypotheses(means, label) {
       uncorrectedPearsonGap: uncorrected,
       corrected: h1b,
       verdict: verdict1b,
-      note: 'Reliabilities held fixed inside the bootstrap, so the interval is somewhat too narrow.',
+      note: 'Reliabilities held fixed inside the bootstrap, as planned. The plan expected this to make the interval somewhat too narrow. With the reliabilities estimated anew, it is slightly narrower still (gapReduction in human-sensitivity-results.json).',
       correctedByChannel: Object.fromEntries(ALL_DIMENSIONS.map((d) => [d, disattenuate(agreement(conf, d, pearson), reliabilities[d].machine, reliabilities[d].human)])),
     },
     H3: { maxStrengthGap: maxGap, exclusivityGap: exclGap, verdict: verdict3 },
@@ -399,7 +399,8 @@ const intervals = {
   reductionOfGap: joint.reduction,
   correctedByChannel: channelsOf('corrected'),
   lowestCorrectedInResamples: Object.fromEntries(ALL_DIMENSIONS.map((d) => [d, lowestIn(d)])),
-  // How many people's mean would agree with the norm as well as the panel's does.
+  // How many people's mean would agree with the norm as well as the panel's does,
+  // with different people rating each word, as in the Lancaster collection.
   panelWorthInPeople: channelsOf('people'),
 };
 process.stdout.write(`\nThe correction reduces the Pearson gap by ${joint.reduction.estimate.toFixed(3)} [${joint.reduction.ci.map((v) => v.toFixed(3)).join(', ')}]\n`);

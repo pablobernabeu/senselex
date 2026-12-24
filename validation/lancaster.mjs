@@ -200,18 +200,21 @@ class Column {
  * a whole number from 0 to 5. Number() would otherwise read an empty cell as 0.
  *
  * @param {AsyncIterable<string> | Iterable<string>} lines the header, then the rows
- * @returns {Promise<{ rows: number, unknown: number, words: string[],
+ * @returns {Promise<{ rows: number, unknown: number,
+ *   repeated: { responses: number, words: number }, words: string[],
  *   known: (word: string, component: 'Perception' | 'Action') => Record<string, number>[],
  *   responses: (word: string, component: 'Perception' | 'Action') => string[] }>}
  *   `rows` counts the rating rows on the eleven channels and `unknown` those
- *   rated NA. `words` keeps the order of the file. `known` gives a word's vectors
- *   on a component, as knownVectors does, and `responses` the response ID behind
- *   each of them. A response ID stands for one participant's pass through one
- *   list of words.
+ *   rated NA. `repeated` counts the responses that the file holds twice and their
+ *   words. `words` keeps the order of the file. `known` gives a word's vectors on
+ *   a component, as knownVectors does, and `responses` the response ID behind each
+ *   of them. A response ID stands for one participant's pass through one list of
+ *   words.
  */
 export async function readTrialRatings(lines) {
   let rows = 0;
   let unknown = 0;
+  const repeated = { responses: 0, words: new Set() };
   const spans = new Map(); // word -> { Perception: [first vector, vectors], Action: ... }
   const responseIds = [];
   const indexOf = new Map(); // response ID -> its position in responseIds
@@ -229,6 +232,7 @@ export async function readTrialRatings(lines) {
     const { ratings, response } = store[component];
     const first = response.length;
     for (const [id, copies] of vectors.get(word)) {
+      if (copies.length > 1) { repeated.responses += 1; repeated.words.add(word); }
       for (const vector of countedVectors(copies, component)) {
         if (!indexOf.has(id)) { indexOf.set(id, responseIds.length); responseIds.push(id); }
         response.push(indexOf.get(id));
@@ -269,6 +273,7 @@ export async function readTrialRatings(lines) {
   return {
     rows,
     unknown,
+    repeated: { responses: repeated.responses, words: repeated.words.size },
     words: [...spans.keys()],
     known(word, component) {
       const dimensions = COMPONENTS[component];
