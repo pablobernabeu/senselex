@@ -1,7 +1,7 @@
 # Open issues
 
-Findings from the code-health audit of September 2026 that were not resolved in
-that pass, each with its severity and the reason it was deferred. Resolved
+Findings from the audits of September and December 2026 that are not resolved,
+each with its severity and the reason it was deferred. Resolved
 findings are in `CHANGELOG.md`.
 
 ## Major
@@ -15,7 +15,39 @@ because it reads the committed `words.js`. Deferred: rebuild the banks with the
 pinned versions, compare with the committed file and add a lock that also
 covers the dependencies' own dependencies.
 
+A study link opens the page's own starter set. A list built or edited in one
+browser reaches other devices only through an exported dataset, the jsPsych
+export or a hosted copy of the page whose starter set has been changed.
+Deferred: loading an item list named in the link needs a file format and a check
+of what the link may load.
+
+Items appear in the order of the word list, the same for every participant, in
+the browser edition and in the exported experiment, so practice and fatigue are
+confounded with position. The words drawn by the builder are in order of
+frequency. Deferred: a shuffle seeded by the participant code needs the position
+stored with each rating, which changes the export formats.
+
+A record that the Atlas refuses, such as a rating of a concept it does not hold,
+holds up the whole batch it is in and the batches after it, from a study link
+and from the field client. Deferred: setting aside only the refused records
+needs the server to name them in a form that a client can read.
+
+A rating changed after it has been submitted is corrected on the device only.
+The Atlas keeps the first value, and the page does not say so. Deferred: sending
+corrections needs a rule for revisions in the Atlas.
+
+The Atlas has no export of individual ratings or naming responses, only of
+aggregated sensorimotor norms. Deferred: such an export needs a decision on who
+may read it, since the read routes need no token.
+
 ## Minor
+
+The instructions, channel labels and buttons are in English only. Deferred:
+translations need validated wording in each language.
+
+The length of a name counts words separated by spaces, so a name in a script
+without spaces, such as Chinese, counts as one word. Deferred: a segmenter for
+those scripts would be needed.
 
 The Atlas does not store words recorded as unknown or the release with which a
 rating was made. The browser edition keeps both on the device, and a study link
