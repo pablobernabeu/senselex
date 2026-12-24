@@ -40,6 +40,19 @@ The Atlas has no export of individual ratings or naming responses, only of
 aggregated sensorimotor norms. Deferred: such an export needs a decision on who
 may read it, since the read routes need no token.
 
+The Atlas has no route for listing, excluding or deleting ratings, so removing
+fabricated ratings, or those of a participant who withdraws, means editing the
+database. It also counts records and not people, so several records sent by one
+participant for one word count as several raters. Deferred: excluding a
+participant needs a rule for what the published norms then report, and one
+rating per participant and word needs the same rule for revisions as above.
+
+The norms view and both CSV exports of the browser edition take in every rating
+of a language whatever its `source`, and the files do not state it, so imported
+ratings from a language model cannot be told from those of people. Until this
+changes, such ratings belong in a separate browser profile. Deferred: a `source`
+column and a filter change the export formats.
+
 ## Minor
 
 The instructions, channel labels and buttons are in English only. Deferred:
