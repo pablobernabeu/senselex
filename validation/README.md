@@ -18,9 +18,9 @@ with the published means. Where a word's published means disagree with its own
 ratings, it checks whether they match another word's ratings instead.
 
 Study 2 concerns the number of raters per word. `human_benchmark.mjs` also
-estimates single-rater reliability for each channel, on every word with enough known ratings, by
-split halves of a fixed size stepped down with the Spearman–Brown formula. It
-turns this estimate into the number of raters a new norming study needs for a
+estimates single-rater reliability for each channel, on every word with enough
+known ratings, by split halves of a fixed size stepped down with the
+Spearman–Brown formula. It turns this estimate into the number of raters a new norming study needs for a
 target reliability. The projection is checked directly against disjoint groups
 of raters at several panel sizes. `human_sensitivity.mjs` then varies one thing
 at a time: the words (abstract or concrete ones), the measure (the derived ones a
@@ -82,8 +82,8 @@ npm run validate   # rerun compute, human_benchmark, human_sensitivity and crite
 output differs from the committed file. Without the trial file, it skips
 `human_benchmark.mjs` and `human_sensitivity.mjs` and says so. The flag
 `--require-trial` (`node validation/verify.mjs --require-trial`) turns that into a
-failure. The two trial-level analyses take a few minutes each and up to about 1.5 GB of
-memory.
+failure. The two trial-level analyses take a few minutes each and up to about
+1.5 GB of memory.
 
 Every random step (list order, split halves, bootstrap resamples) is seeded from
 the one seed fixed in `PREDICTIONS.md` and set in `stats.mjs`, and the exported
@@ -212,8 +212,8 @@ only `raters.json` records.
 
 `results.json`, `human-benchmark-results.json`, `human-sensitivity-results.json`
 and `criterion-results.json` hold the statistics reported in the paper. The
-reliability blocks in `results.json` and `human-benchmark-results.json` come from `singleRaterReliability` in
-`stats.mjs`. The function uses only the words with at least 2k ratings on the
+reliability blocks in `results.json` and `human-benchmark-results.json` come from
+`singleRaterReliability` in `stats.mjs`. The function uses only the words with at least 2k ratings on the
 channel, and `words` counts them. For each of these words, 2k of its ratings on
 the channel are drawn at random and split into two halves of k (`halfSize`). The
 half means are correlated across words, and `rk`, the mean of that correlation
@@ -276,6 +276,40 @@ A bootstrap result gives the full-sample `estimate` and a 95% percentile interva
 `ci` from 10,000 resamples (2,000 in `human-sensitivity-results.json`) seeded with
 the seed fixed in `PREDICTIONS.md`.
 `resamples` is the number of resamples whose statistic was defined.
+
+## The browser sessions
+
+`../test/browser-sessions.test.js` runs whole rating sessions with a scripted
+participant, in three browsers and two scripts, and with an Atlas that receives
+the ratings. The first words are rated with a connection. The browser then loses
+it, more words are rated, one of them is changed, and the browser is closed. It
+is opened again while the Atlas cannot be reached, more words are rated, and
+once the connection is back the rest follow. The numbers in the last four columns
+are the ratings that were missing, different, added or repeated in each record of
+the session.
+
+| Browser | Script | Words rated | Ratings entered | Browser storage | Exported dataset | Trial-level CSV | Atlas |
+|:---|:---|---:|---:|---:|---:|---:|---:|
+| Chromium 156.0.8078.4 | English, left to right | 56 of 58 | 537 | 0 | 0 | 0 | 0 |
+| Chromium 156.0.8078.4 | Hebrew, right to left | 5 of 6 | 46 | 0 | 0 | 0 | 0 |
+| Firefox 157.0 | English, left to right | 56 of 58 | 537 | 0 | 0 | 0 | 0 |
+| Firefox 157.0 | Hebrew, right to left | 5 of 6 | 46 | 0 | 0 | 0 | 0 |
+| WebKit 27.2 | English, left to right | 56 of 58 | 537 | 0 | 0 | 0 | 0 |
+| WebKit 27.2 | Hebrew, right to left | 5 of 6 | 46 | 0 | 0 | 0 | 0 |
+
+The words not rated were recorded as unknown, and they too were kept in the
+browser and in the exported dataset. The ratings are made up by a fixed rule, no
+person took part, and the browsers ran on a computer without a visible window
+(Playwright 1.64.1 on Windows). Phones, tablets and Safari itself, which shares
+its engine with WebKit, have not been tested. `npm run sessions`, with Playwright
+and its browsers installed as `../README.md` says, repeats the sessions and writes
+`browser-sessions-results.json`: the versions (`playwright`, `browsers`,
+`system`) and one entry per session, with the `words` offered, those rated
+(`wordsRated`) and recorded as unknown (`wordsUnknown`), the ratings entered
+(`valuesEntered`), the words waiting when the browser was closed (`ratedOffline`)
+and, for each of the four records, its `values` and how many were `missing`,
+`different`, `unexpected` or `repeated`. `unknownWordsKept` says whether the
+words recorded as unknown were all kept.
 
 ## The panel itself
 

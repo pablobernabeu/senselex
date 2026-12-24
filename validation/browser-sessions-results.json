@@ -1,0 +1,245 @@
+{
+  "playwright": "1.64.1",
+  "browsers": {
+    "chromium": "156.0.8078.4",
+    "firefox": "157.0",
+    "webkit": "27.2"
+  },
+  "system": "Windows_NT 10.0.26200",
+  "sessions": [
+    {
+      "browser": "chromium",
+      "language": "eng",
+      "direction": "ltr",
+      "words": 58,
+      "wordsRated": 56,
+      "wordsUnknown": 2,
+      "valuesEntered": 537,
+      "ratedOffline": 14,
+      "storedInBrowser": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "exportedDataset": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "trialLevelCsv": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "receivedByAtlas": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "unknownWordsKept": true
+    },
+    {
+      "browser": "chromium",
+      "language": "heb",
+      "direction": "rtl",
+      "words": 6,
+      "wordsRated": 5,
+      "wordsUnknown": 1,
+      "valuesEntered": 46,
+      "ratedOffline": 1,
+      "storedInBrowser": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "exportedDataset": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "trialLevelCsv": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "receivedByAtlas": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "unknownWordsKept": true
+    },
+    {
+      "browser": "firefox",
+      "language": "eng",
+      "direction": "ltr",
+      "words": 58,
+      "wordsRated": 56,
+      "wordsUnknown": 2,
+      "valuesEntered": 537,
+      "ratedOffline": 14,
+      "storedInBrowser": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "exportedDataset": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "trialLevelCsv": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "receivedByAtlas": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "unknownWordsKept": true
+    },
+    {
+      "browser": "firefox",
+      "language": "heb",
+      "direction": "rtl",
+      "words": 6,
+      "wordsRated": 5,
+      "wordsUnknown": 1,
+      "valuesEntered": 46,
+      "ratedOffline": 1,
+      "storedInBrowser": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "exportedDataset": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "trialLevelCsv": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "receivedByAtlas": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "unknownWordsKept": true
+    },
+    {
+      "browser": "webkit",
+      "language": "eng",
+      "direction": "ltr",
+      "words": 58,
+      "wordsRated": 56,
+      "wordsUnknown": 2,
+      "valuesEntered": 537,
+      "ratedOffline": 14,
+      "storedInBrowser": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "exportedDataset": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "trialLevelCsv": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "receivedByAtlas": {
+        "values": 537,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "unknownWordsKept": true
+    },
+    {
+      "browser": "webkit",
+      "language": "heb",
+      "direction": "rtl",
+      "words": 6,
+      "wordsRated": 5,
+      "wordsUnknown": 1,
+      "valuesEntered": 46,
+      "ratedOffline": 1,
+      "storedInBrowser": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "exportedDataset": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "trialLevelCsv": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "receivedByAtlas": {
+        "values": 46,
+        "missing": 0,
+        "different": 0,
+        "unexpected": 0,
+        "repeated": 0
+      },
+      "unknownWordsKept": true
+    }
+  ]
+}
