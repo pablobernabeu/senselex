@@ -50,6 +50,45 @@ test('a language can be created and then read back', async () => {
   }
 });
 
+test('fractional and oversized page parameters are read as whole numbers', async () => {
+  const server = await startTestServer();
+  try {
+    for (const [query, limit, offset] of [['limit=1.5&offset=0.5', 1, 0], ['limit=1e30', 200, 0], ['offset=1e30', 50, Number.MAX_SAFE_INTEGER], ['limit=0.4', 50, 0]]) {
+      for (const path of ['languages', 'concepts', 'norms/sensorimotor']) {
+        const response = await fetch(`${server.base}/v1/${path}?language=tst&${query}`);
+        assert.equal(response.status, 200, `${path}?${query}`);
+        const body = await response.json();
+        assert.deepEqual([body.limit, body.offset], [limit, offset], `${path}?${query}`);
+      }
+    }
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a stray space or a decomposed accent does not split a word', async () => {
+  const server = await startTestServer();
+  try {
+    const words = ['caf\u00e9', ' caf\u00e9 ', 'cafe\u0301'];
+    for (const [i, word] of words.entries()) {
+      const response = await fetch(`${server.base}/v1/ratings`, {
+        method: 'POST', headers: AUTH,
+        body: JSON.stringify({ clientId: `form-${i}`, languageCode: 'tst', conceptId: 'COFFEE', word, ratings: { smell: 4 } }),
+      });
+      assert.ok(response.ok);
+    }
+    const norms = await (await fetch(`${server.base}/v1/norms/sensorimotor?language=tst`)).json();
+    assert.deepEqual(norms.rows.map((row) => [row.word, row.nRecords]), [['caf\u00e9', 3]]);
+    const blank = await fetch(`${server.base}/v1/ratings`, {
+      method: 'POST', headers: AUTH,
+      body: JSON.stringify({ clientId: 'form-blank', languageCode: 'tst', conceptId: 'COFFEE', word: '  ', ratings: { smell: 4 } }),
+    });
+    assert.equal(blank.status, 422);
+  } finally {
+    await server.stop();
+  }
+});
+
 test('valid ratings are stored and surfaced as computed norms', async () => {
   const server = await startTestServer();
   try {

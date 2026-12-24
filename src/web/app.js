@@ -29,6 +29,7 @@ const downloadMeta = document.querySelector('#download-meta');
 const ratingGrid = document.querySelector('#rating-grid');
 const ratingForm = document.querySelector('#rating-form');
 const formStatus = document.querySelector('#form-status');
+const submitButton = ratingForm.querySelector('button[type="submit"]');
 
 function buildRatingGrid() {
   for (const [key, label] of DIMENSIONS) {
@@ -51,8 +52,10 @@ function buildRatingGrid() {
   }
 }
 
+// The server lets norms be cached for a minute. The page asks for them afresh, so
+// that a rating just contributed shows in the table.
 async function getJson(url) {
-  const response = await fetch(url, { headers: { Accept: 'application/json' } });
+  const response = await fetch(url, { cache: 'no-cache', headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error(`Request failed: ${response.status}`);
   return response.json();
 }
@@ -95,7 +98,7 @@ async function loadNorms(language) {
         tr.append(
           cell(row.conceptId),
           cell(row.word, 'word', true),
-          cell(row.n),
+          cell(row.nRecords),
           cell(row.dominantModality ?? ''),
           cell(format(row.maximumPerceptualStrength)),
           cell(format(row.modalityExclusivity)),
@@ -122,8 +125,14 @@ function format(value) {
   return typeof value === 'number' ? value.toFixed(2) : '';
 }
 
+// The rating last sent and its id, kept until the server confirms it. Pressing
+// the button again after a lost answer sends the same id, which the server
+// stores once. A rating changed in the meantime is a new one and gets a new id.
+let unconfirmed = null;
+
 async function submitRating(event) {
   event.preventDefault();
+  if (submitButton.disabled) return;
   formStatus.textContent = 'Submitting…';
   const form = new FormData(ratingForm);
   const ratings = {};
@@ -131,14 +140,17 @@ async function submitRating(event) {
     const raw = form.get(key);
     if (raw !== null && raw !== '') ratings[key] = Number(raw);
   }
-  const body = {
-    clientId: crypto.randomUUID(),
+  const rating = {
     languageCode: form.get('languageCode'),
     conceptId: form.get('conceptId'),
     word: form.get('word'),
     ratings,
   };
+  const content = JSON.stringify(rating);
+  if (unconfirmed?.content !== content) unconfirmed = { content, clientId: crypto.randomUUID() };
+  const body = { clientId: unconfirmed.clientId, ...rating };
   const token = form.get('token');
+  submitButton.disabled = true;
   try {
     const response = await fetch('/v1/ratings', {
       method: 'POST',
@@ -154,11 +166,14 @@ async function submitRating(event) {
       formStatus.textContent = `Not accepted: ${detail}`;
       return;
     }
+    unconfirmed = null;
     formStatus.textContent = 'Thank you. Your rating was recorded.';
     ratingForm.reset();
     if (body.languageCode === select.value) await loadNorms(select.value);
   } catch (error) {
     formStatus.textContent = `Could not submit: ${error.message}`;
+  } finally {
+    submitButton.disabled = false;
   }
 }
 

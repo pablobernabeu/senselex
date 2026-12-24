@@ -66,7 +66,13 @@ export function validateRating(input) {
   const clientId = requireIdentifier(input, 'clientId', issues);
   const languageCode = requireIdentifier(input, 'languageCode', issues);
   const conceptId = requireIdentifier(input, 'conceptId', issues);
-  const word = requireString(input, 'word', issues, { max: 512 });
+  // Norms are grouped by word, so a stray space or a differently composed accent
+  // would split one word in two. The word is trimmed and put in Unicode's
+  // composed form (NFC) before anything else is checked.
+  const word = requireString(
+    typeof input.word === 'string' ? { word: input.word.trim().normalize('NFC') } : input,
+    'word', issues, { max: 512 },
+  );
   const participantRef = input.participantRef === undefined || input.participantRef === null
     ? null
     : requireIdentifier(input, 'participantRef', issues);

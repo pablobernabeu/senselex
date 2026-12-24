@@ -140,9 +140,11 @@ export function createRepository(db) {
     `),
   };
 
+  // SQLite takes whole numbers only for LIMIT and OFFSET, and no larger than a
+  // 64-bit integer.
   function clampPage(limit, offset, maxPageSize) {
-    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), maxPageSize);
-    const safeOffset = Math.max(Number(offset) || 0, 0);
+    const safeLimit = Math.min(Math.max(Math.trunc(Number(limit)) || 50, 1), maxPageSize);
+    const safeOffset = Math.min(Math.max(Math.trunc(Number(offset)) || 0, 0), Number.MAX_SAFE_INTEGER);
     return { limit: safeLimit, offset: safeOffset };
   }
 
