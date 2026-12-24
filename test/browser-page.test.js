@@ -407,6 +407,43 @@ browserTest('a connection that returns during a failing attempt starts another a
   }
 });
 
+// Chromium writes local storage to disk up to a minute late. A crash is imitated by
+// putting back what the storage held before the latest answers.
+browserTest('answers that a crash kept from the disk are put back', async (open) => {
+  const server = await basqueAtlas();
+  try {
+    const link = studyLink(server);
+    const page = await open(link);
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('senselex.dataset.v5')));
+    await rate(page, 1);
+    const early = await page.evaluate(() => localStorage.getItem('senselex.dataset.v5'));
+    await rate(page, 2);
+    await page.click('#c-area button:has-text("Don\'t know this word")');
+    const complete = await stored();
+    assert.deepEqual([complete.ratings.length, complete.skips.length], [3, 1]);
+    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
+    await page.evaluate((text) => localStorage.setItem('senselex.dataset.v5', text), early);
+    await page.goto(link);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('senselex.dataset.v5')).ratings.length === 3, null, { timeout: 8000 });
+    const restored = await stored();
+    const answers = (dataset) => [...dataset.ratings, ...dataset.skips].map((r) => [r.id, r.word, r.dims, r.ts]).sort();
+    assert.deepEqual(answers(restored), answers(complete));
+    // They are sent again under the same ids, which the Atlas already has.
+    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
+    assert.equal(server.held(), 3);
+
+    // What the user removes stays removed.
+    page.on('dialog', (dialog) => dialog.accept());
+    await page.click('#tabs button[data-view="manage"]');
+    await page.click('#d-reset');
+    await page.goto(link);
+    await page.waitForTimeout(500);
+    assert.equal((await stored()).ratings.length, 0);
+  } finally {
+    await server.stop();
+  }
+});
+
 browserTest('a rating whose time cannot be read does not stop the trial-level file', async (open) => {
   const page = await open();
   await page.evaluate(() => {

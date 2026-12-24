@@ -423,6 +423,34 @@
     $("#save-warning").replaceChildren(...(unsaved ? [el("div",{className:"msg warn",textContent:"The latest changes could not be saved: this browser's storage is full or closed to this page. They are lost if the page is closed. Under Build & manage, choose Export dataset (JSON) now."})] : []));
     renderStatus(); }
 
+  // A browser writes local storage to disk when it sees fit. Chromium can wait a
+  // minute or more, so a crash or a flat battery would take the latest answers
+  // along. Each answer therefore also goes to a journal in IndexedDB, which is
+  // written at once, and the next opening puts back what is missing. Where a browser
+  // denies the page IndexedDB, only this safeguard is lost.
+  const journal = new Promise(done=>{ try { const opening=indexedDB.open("senselex.journal",1);
+    opening.onupgradeneeded=()=>opening.result.createObjectStore("answers",{keyPath:"id"});
+    opening.onsuccess=()=>done(opening.result); opening.onerror=()=>done(null); } catch { done(null); } });
+  const inJournal = work => journal.then(db=>new Promise(done=>{ if (!db) return done(); try {
+    const tx=db.transaction("answers","readwrite",{durability:"strict"}), request=work(tx.objectStore("answers"));
+    tx.oncomplete=()=>done(request&&request.result); tx.onabort=()=>done(); } catch { done(); } }));
+  function remember(kind,rec){ const entry={id:rec.id,kind,rec:{...rec}}; inJournal(store=>store.put(entry)); }
+  async function recover(){
+    const entries=await inJournal(store=>store.getAll())||[], back=[], spent=[];
+    entries.sort((a,b)=>a.rec.ts-b.rec.ts);
+    refresh();
+    for (const {id,kind,rec} of entries){ const at=data[kind].findIndex(r=>r.id===id);
+      if (at<0) data[kind].push(rec); else if (rec.ts>data[kind][at].ts) data[kind][at]=rec;
+      else { if (Date.now()-rec.ts>864e5) spent.push(id); continue; }
+      back.push(rec); }
+    if (!back.length && !spent.length) return;
+    // A skip that was answered later is no answer to put back.
+    dropAnsweredSkips();
+    const kept=new Set([...data.ratings,...data.responses,...data.skips]);
+    if (back.some(rec=>kept.has(rec))){ save(); renderCollect(); if (STUDY.atlas) flushSync(); }
+    // What local storage has held for a day is on disk.
+    inJournal(store=>{ for (const id of [...spent,...back.filter(rec=>!kept.has(rec)).map(rec=>rec.id)]) store.delete(id); }); }
+
   // ----- Helpers -----
   const $ = s => document.querySelector(s);
   const el = (tag, props={}, kids=[]) => { const n=document.createElement(tag); Object.assign(n,props); for (const k of [].concat(kids)) if (k!=null) n.append(k); return n; };
@@ -612,7 +640,7 @@
     if ([answeredSetOf,skippedSet].some(set=>set(task,code,p).has(skipKey(task,item)))) return;
     const rec={id:uuid(),task,language:code,conceptId:item.conceptId,participant:p,source:"browser",ts:Date.now()};
     if (task==="rating") rec.word=item.word; else rec.cue=item.gloss;
-    data.skips.push(stamp(rec)); save(); }
+    data.skips.push(stamp(rec)); save(); remember("skips",rec); }
   const clearSkip = (task,code,p,item) => { data.skips=data.skips.filter(s=>!(s.task===task&&s.language===code&&s.participant===p&&(inStudy(s)||(!STUDY.sid&&!s.study&&!s.atlas))&&isFor(task,s,item))); };
   // As in the app, an answer supersedes a skip of the same item by the same
   // participant in the same study, wherever the two records came from. A naming
@@ -702,7 +730,7 @@
         refresh(); const existing=saved();
         if (existing){ existing.dims=dims; existing.ts=Date.now(); existing.appVersion=APP_VERSION; } else { const rec=stamp({id:uuid(),language:code,conceptId:item.conceptId,word:item.word,participant,dims,source:"browser",ts:Date.now()}); if (STUDY.atlas) rec.pending=true; data.ratings.push(rec); }
         clearSkip("rating",code,participant,item);
-        save(); if (STUDY.atlas) flushSync(); collectIndex=(collectIndex+1)%items.length; renderCollect(); }
+        save(); remember("ratings",saved()); if (STUDY.atlas) flushSync(); collectIndex=(collectIndex+1)%items.length; renderCollect(); }
       btn.onclick=saveRating;
     } else {
       const saved=()=>mine(data.responses,code,participant).find(r=>isFor("naming",r,item));
@@ -715,7 +743,7 @@
         refresh(); const existing=saved();
         if (existing){ existing.name=name; existing.length=length; existing.ts=Date.now(); existing.appVersion=APP_VERSION; } else data.responses.push(stamp({id:uuid(),language:code,conceptId:item.conceptId,cue:item.gloss,name,length,participant,source:"browser",ts:Date.now()}));
         clearSkip("naming",code,participant,item);
-        save(); collectIndex=(collectIndex+1)%items.length; renderCollect(); }
+        save(); remember("responses",saved()); collectIndex=(collectIndex+1)%items.length; renderCollect(); }
       inp.addEventListener("keydown",ev=>{ if (ev.key==="Enter") saveName(); }); btn.onclick=saveName;
     }
   }
@@ -1043,7 +1071,7 @@
       list.forEach((nm,i)=>{ const id=`sampn-${language}-${conceptId}-${i}`; if (!data.responses.some(r=>r.id===id)) data.responses.push({id,language,conceptId,cue:conceptId.toLowerCase(),name:nm,length:nm.split(/\s+/).length,participant:`S${i+1}`,source:"sample",ts:Date.now(),appVersion:APP_VERSION}); }); }
     save(); refreshSelectors(); renderManage(); flash("manage",`Loaded a sample of ${added} ratings and some naming responses, nearly all in English with a few Spanish ratings. In the Explore tab, choose English to see the norms.`,"ok");
   }
-  function resetAll(){ if (!confirm("Remove all languages, items and collected data from this browser and return to the starter set?")) return; data=defaultDataset(); unsaved=false; save(); refreshSelectors(); renderManage(); renderCollect(); flash("manage","Reset to the starter set.","ok"); }
+  function resetAll(){ if (!confirm("Remove all languages, items and collected data from this browser and return to the starter set?")) return; data=defaultDataset(); unsaved=false; save(); inJournal(store=>store.clear()); refreshSelectors(); renderManage(); renderCollect(); flash("manage","Reset to the starter set.","ok"); }
 
   // ----- wiring -----
   function refreshSelectors(){ for (const id of ["#c-language","#e-language","#m-lang","#j-lang"]) fillLangSelect($(id)); renderStatus(); }
@@ -1103,6 +1131,7 @@
   applyTheme();
 
   renderCollect();
+  recover();
   </script>
 </body>
 </html>
