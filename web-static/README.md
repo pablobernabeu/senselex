@@ -128,11 +128,11 @@ before closing the page then, because the changes since the last successful save
 are in memory only.
 
 Browsers write local storage to disk with a delay, which in Chromium can exceed a
-minute. So that a crash or a flat battery does not take the latest answers along,
-the page also writes each rating, naming response and unknown word to a journal in
-the browser's IndexedDB storage. When the page is next opened in that browser, it
-puts back the answers that are missing. 'Reset everything' empties the journal
-too. Words and languages added under 'Build & manage' are not in it, so wait two
+minute. So that a crash does not take the latest answers along, the page also
+writes each rating, naming response and unknown word to a journal in the
+browser's IndexedDB storage. When the page is next opened in that browser, it puts
+back the answers that are missing. 'Reset everything' empties the journal too.
+Words and languages added under 'Build & manage' are not in it, so wait two
 minutes or close the browser normally after adding them. `npm run crash` kills
 three browsers during a rating session and counts what is lost (see
 `../validation/README.md`).

@@ -15,6 +15,7 @@
     "smoke": "node scripts/smoke.js",
     "test": "node --test \"test/*.test.js\"",
     "validate": "node validation/compute.mjs && node validation/human_benchmark.mjs && node validation/human_sensitivity.mjs && node validation/criterion.mjs",
+    "crash": "node validation/browser_crash.mjs",
     "sessions": "node test/browser-sessions.test.js --report validation/browser-sessions-results.json",
     "verify": "node validation/verify.mjs"
   },

@@ -1,0 +1,276 @@
+{
+  "playwright": "1.64.1",
+  "browsers": {
+    "chromium": "156.0.8078.4",
+    "firefox": "157.0",
+    "webkit": "27.2"
+  },
+  "system": "Windows_NT 10.0.26200",
+  "secondsBetweenRatings": 1,
+  "results": [
+    {
+      "browser": "chromium",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 30,
+      "charactersStored": 105027,
+      "lastRatingToKill": 1002,
+      "saved": 30,
+      "found": 30,
+      "lost": 0
+    },
+    {
+      "browser": "chromium",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 50,
+      "charactersStored": 109015,
+      "lastRatingToKill": 1012,
+      "saved": 50,
+      "found": 50,
+      "lost": 0
+    },
+    {
+      "browser": "chromium",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 90,
+      "charactersStored": 117041,
+      "lastRatingToKill": 991,
+      "saved": 90,
+      "found": 90,
+      "lost": 0
+    },
+    {
+      "browser": "chromium",
+      "journal": true,
+      "wordsAdded": 500,
+      "secondsOfRating": 110,
+      "charactersStored": 174204,
+      "lastRatingToKill": 997,
+      "saved": 110,
+      "found": 110,
+      "lost": 0
+    },
+    {
+      "browser": "chromium",
+      "journal": false,
+      "wordsAdded": 100,
+      "secondsOfRating": 30,
+      "charactersStored": 105027,
+      "lastRatingToKill": 999,
+      "saved": 30,
+      "found": 5,
+      "lost": 25
+    },
+    {
+      "browser": "chromium",
+      "journal": false,
+      "wordsAdded": 100,
+      "secondsOfRating": 50,
+      "charactersStored": 109015,
+      "lastRatingToKill": 1000,
+      "saved": 50,
+      "found": 6,
+      "lost": 44
+    },
+    {
+      "browser": "chromium",
+      "journal": false,
+      "wordsAdded": 100,
+      "secondsOfRating": 90,
+      "charactersStored": 117041,
+      "lastRatingToKill": 1928,
+      "saved": 90,
+      "found": 68,
+      "lost": 22
+    },
+    {
+      "browser": "chromium",
+      "journal": false,
+      "wordsAdded": 500,
+      "secondsOfRating": 110,
+      "charactersStored": 174204,
+      "lastRatingToKill": 1008,
+      "saved": 110,
+      "found": 104,
+      "lost": 6
+    },
+    {
+      "browser": "firefox",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 30,
+      "charactersStored": 105027,
+      "lastRatingToKill": 927,
+      "saved": 30,
+      "found": 30,
+      "lost": 0
+    },
+    {
+      "browser": "firefox",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 50,
+      "charactersStored": 109015,
+      "lastRatingToKill": 999,
+      "saved": 50,
+      "found": 50,
+      "lost": 0
+    },
+    {
+      "browser": "firefox",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 90,
+      "charactersStored": 117041,
+      "lastRatingToKill": 993,
+      "saved": 90,
+      "found": 90,
+      "lost": 0
+    },
+    {
+      "browser": "firefox",
+      "journal": true,
+      "wordsAdded": 500,
+      "secondsOfRating": 110,
+      "charactersStored": 174204,
+      "lastRatingToKill": 992,
+      "saved": 110,
+      "found": 110,
+      "lost": 0
+    },
+    {
+      "browser": "firefox",
+      "journal": false,
+      "wordsAdded": 100,
+      "secondsOfRating": 30,
+      "charactersStored": 105027,
+      "lastRatingToKill": 972,
+      "saved": 30,
+      "found": 29,
+      "lost": 1
+    },
+    {
+      "browser": "firefox",
+      "journal": false,
+      "wordsAdded": 100,
+      "secondsOfRating": 50,
+      "charactersStored": 109015,
+      "lastRatingToKill": 985,
+      "saved": 50,
+      "found": 48,
+      "lost": 2
+    },
+    {
+      "browser": "firefox",
+      "journal": false,
+      "wordsAdded": 100,
+      "secondsOfRating": 90,
+      "charactersStored": 117041,
+      "lastRatingToKill": 991,
+      "saved": 90,
+      "found": 88,
+      "lost": 2
+    },
+    {
+      "browser": "firefox",
+      "journal": false,
+      "wordsAdded": 500,
+      "secondsOfRating": 110,
+      "charactersStored": 174204,
+      "lastRatingToKill": 994,
+      "saved": 110,
+      "found": 106,
+      "lost": 4
+    },
+    {
+      "browser": "webkit",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 30,
+      "charactersStored": 105027,
+      "lastRatingToKill": 1014,
+      "saved": 30,
+      "found": 30,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 50,
+      "charactersStored": 109015,
+      "lastRatingToKill": 980,
+      "saved": 50,
+      "found": 50,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": true,
+      "wordsAdded": 100,
+      "secondsOfRating": 90,
+      "charactersStored": 117041,
+      "lastRatingToKill": 1034,
+      "saved": 90,
+      "found": 90,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": true,
+      "wordsAdded": 500,
+      "secondsOfRating": 110,
+      "charactersStored": 174204,
+      "lastRatingToKill": 978,
+      "saved": 110,
+      "found": 110,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": false,
+      "wordsAdded": 100,
+      "secondsOfRating": 30,
+      "charactersStored": 105027,
+      "lastRatingToKill": 1255,
+      "saved": 30,
+      "found": 30,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": false,
+      "wordsAdded": 100,
+      "secondsOfRating": 50,
+      "charactersStored": 109015,
+      "lastRatingToKill": 1008,
+      "saved": 50,
+      "found": 50,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": false,
+      "wordsAdded": 100,
+      "secondsOfRating": 90,
+      "charactersStored": 117041,
+      "lastRatingToKill": 1031,
+      "saved": 90,
+      "found": 90,
+      "lost": 0
+    },
+    {
+      "browser": "webkit",
+      "journal": false,
+      "wordsAdded": 500,
+      "secondsOfRating": 110,
+      "charactersStored": 174204,
+      "lastRatingToKill": 986,
+      "saved": 110,
+      "found": 110,
+      "lost": 0
+    }
+  ]
+}

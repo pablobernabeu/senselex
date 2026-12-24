@@ -424,10 +424,10 @@
     renderStatus(); }
 
   // A browser writes local storage to disk when it sees fit. Chromium can wait a
-  // minute or more, so a crash or a flat battery would take the latest answers
-  // along. Each answer therefore also goes to a journal in IndexedDB, which is
-  // written at once, and the next opening puts back what is missing. Where a browser
-  // denies the page IndexedDB, only this safeguard is lost.
+  // minute or more, so a crash would take the latest answers along. Each answer
+  // therefore also goes to a journal in IndexedDB, which is written at once, and the
+  // next opening puts back what is missing. Where a browser denies the page
+  // IndexedDB, only this safeguard is lost.
   const journal = new Promise(done=>{ try { const opening=indexedDB.open("senselex.journal",1);
     opening.onupgradeneeded=()=>opening.result.createObjectStore("answers",{keyPath:"id"});
     opening.onsuccess=()=>done(opening.result); opening.onerror=()=>done(null); } catch { done(null); } });
