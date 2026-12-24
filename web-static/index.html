@@ -279,7 +279,7 @@
   function ratedChannelCount(avg, dims){ let n=0; for (const d of dims){ if (rated(avg,d)!==null) n++; } return n; }
   function simpsonDiversity(counts){ const c=Object.values(counts); let t=0; for (const n of c) t+=n; if (t<2) return null; let same=0; for (const n of c) same+=n*(n-1); return 1-(same/(t*(t-1))); }
   function agreement(counts){ const d=simpsonDiversity(counts); return d===null?null:1-d; }
-  const tally = items => { const c={}; for (const i of items){ const k=String(i).trim().toLowerCase(); if (k) c[k]=(c[k]||0)+1; } return c; };
+  const tally = items => { const c=Object.create(null); for (const i of items){ const k=String(i).trim().toLowerCase().normalize("NFC"); if (k) c[k]=(c[k]||0)+1; } return c; };
   // ----- SENSELEX-CORE-END -----
 
   // Norms are legitimately absent when too few channels or raters contributed, so
@@ -322,7 +322,8 @@
     const keys=[...cells.keys()], per=Math.max(1,Math.ceil(n/keys.length)), out=[];
     for (const k of keys){ const list=cells.get(k).sort((a,b)=>a[2]-b[2]); const take=Math.min(per,list.length), step=list.length/take;
       for (let i=0;i<take;i++) out.push(list[Math.floor(i*step)]); }
-    out.sort((a,b)=>a[0].localeCompare(b[0]));
+    // A fixed locale, so that the order is the same whatever the browser's language.
+    out.sort((a,b)=>a[0].localeCompare(b[0],"en"));
     return out.slice(0,n);
   }
   // Even sample by frequency from an already-filtered list (used by the builder).
@@ -396,18 +397,28 @@
   let data;
   function load(){ try { const raw=localStorage.getItem(KEY); data = raw ? JSON.parse(raw) : defaultDataset(); } catch { data=defaultDataset(); }
     if (!data || !Array.isArray(data.languages)) data=defaultDataset();
-    for (const k of ["languages","items","ratings","responses","skips"]) if (!Array.isArray(data[k])) data[k]=[]; }
+    for (const k of ["languages","items","ratings","responses","skips"]) if (!Array.isArray(data[k])) data[k]=[];
+    // Releases up to 0.3.0 imported records without a check. These two would stop
+    // the page or Explore from opening.
+    for (const l of data.languages) if (typeof l.name!=="string") l.name=String(l.code);
+    for (const r of data.ratings) if (!r.dims) r.dims={}; }
   // The page keeps the whole dataset in memory and writes it back whole, so a
   // second tab holding an older copy would erase what the first had saved. Every
   // change therefore starts with refresh(), which takes in what other tabs have
-  // stored. Reading, changing and writing happen in one go, with nothing awaited
-  // between them. After a failed save, the copy in memory is the only complete
-  // one, so it is not replaced until a save succeeds. The failure is shown on
-  // every tab until then, because the person collecting may never open the tab
-  // on which the other messages appear.
+  // stored, and so do the views and the downloads. Reading, changing and writing
+  // happen in one go, with nothing awaited between them. After a failed save, the
+  // copy in memory holds changes that are nowhere else, so it is not replaced
+  // until a save succeeds, and that save first takes in the records that other
+  // tabs have stored meanwhile. The failure is shown on every tab until then,
+  // because the person collecting may never open the tab on which the other
+  // messages appear.
   let unsaved=false;
   function refresh(){ if (!unsaved) load(); }
-  function save(){ try { localStorage.setItem(KEY, JSON.stringify(data)); unsaved=false; } catch { unsaved=true; }
+  function takeInOthers(){ let disk=null; try { disk=JSON.parse(localStorage.getItem(KEY)); } catch {}
+    for (const k of ["ratings","responses","skips"]) if (disk && Array.isArray(disk[k])){ const ids=new Set(data[k].map(r=>r.id)); for (const r of disk[k]) if (!ids.has(r.id)) data[k].push(r); }
+    dropAnsweredSkips(); }
+  function save(){ if (unsaved) takeInOthers();
+    try { localStorage.setItem(KEY, JSON.stringify(data)); unsaved=false; } catch { unsaved=true; }
     $("#save-warning").replaceChildren(...(unsaved ? [el("div",{className:"msg warn",textContent:"The latest changes could not be saved: this browser's storage is full or closed to this page. They are lost if the page is closed. Under Build & manage, choose Export dataset (JSON) now."})] : []));
     renderStatus(); }
 
@@ -435,7 +446,8 @@
   //                               researcher receives the data without asking
   //                               the participant to export anything
   // Prolific appends PROLIFIC_PID, STUDY_ID and SESSION_ID itself: the PID
-  // becomes the participant code and all three are stored with each record.
+  // becomes the participant code and all three are stored with each record, as
+  // is the Atlas address.
   const PARAMS = new URLSearchParams(location.search);
   const STUDY = {
     pid: PARAMS.get("PROLIFIC_PID"), sid: PARAMS.get("STUDY_ID"), ses: PARAMS.get("SESSION_ID"),
@@ -444,7 +456,12 @@
     authFailed: false
   };
   const studyMode = !!(STUDY.pid || STUDY.lang || STUDY.task || STUDY.cc || STUDY.atlas);
-  const stamp = rec => { rec.appVersion=APP_VERSION; if (STUDY.sid) rec.study=STUDY.sid; if (STUDY.ses) rec.session=STUDY.ses; if (STUDY.atlas) rec.pending=true; return rec; };
+  const stamp = rec => { rec.appVersion=APP_VERSION; if (STUDY.sid) rec.study=STUDY.sid; if (STUDY.ses) rec.session=STUDY.ses; if (STUDY.atlas) rec.atlas=STUDY.atlas; return rec; };
+  // The records that count as done here. A person keeps one Prolific id across
+  // studies, so on a study link only the records made for that study count, known
+  // by its STUDY_ID or, without one, by its Atlas address. A page opened without
+  // either counts every record.
+  const inStudy = r => STUDY.sid ? r.study===STUDY.sid : !STUDY.atlas || (!r.study && r.atlas===STUDY.atlas);
 
   // Ratings marked pending are submitted to the Atlas /v1/sync endpoint in
   // idempotent batches. The record id doubles as the client id, so a retry
@@ -453,10 +470,16 @@
   // stores coded responses and coding (abstract, source-based, evaluative) is
   // an analyst's judgement, not something to guess at submission time. A
   // rating edited after successful submission stays local as well.
+  //
+  // Only this study's ratings are due, since another study's may still be waiting
+  // in the same browser. A STUDY_ID settles it, even if the study's Atlas has moved
+  // to a new address. Without one, the address does, and a rating stored by 0.3.0
+  // or earlier, which has no address, goes to the Atlas of the link.
+  const due = r => !!r.pending && (r.study||"")===(STUDY.sid||"") && (!!STUDY.sid || !r.atlas || r.atlas===STUDY.atlas);
   let syncing=false, syncTimer=null;
   async function flushSync(){
     if (!STUDY.atlas || syncing) return;
-    const pending = data.ratings.filter(r=>r.pending).slice(0,200);
+    const pending = data.ratings.filter(due).slice(0,200);
     if (!pending.length){ renderStudyNote(); return; }
     syncing=true; renderStudyNote();
     try {
@@ -480,7 +503,7 @@
     } catch {}
     syncing=false; renderStudyNote();
     clearTimeout(syncTimer);
-    if (data.ratings.some(r=>r.pending)) syncTimer=setTimeout(flushSync, 15000);
+    if (data.ratings.some(due)) syncTimer=setTimeout(flushSync, 15000);
   }
   function renderStudyNote(){
     const host=$("#c-study"); if (!host) return;
@@ -488,11 +511,11 @@
     const bits=[];
     if (STUDY.pid) bits.push("Prolific session for participant "+STUDY.pid.slice(0,8)+"…");
     if (STUDY.atlas){
-      const n=data.ratings.filter(r=>r.pending).length;
+      const n=data.ratings.filter(due).length;
       const hostname=(()=>{ try { return new URL(STUDY.atlas).host; } catch { return STUDY.atlas; } })();
       // Rejected records are reported separately from merely queued ones, so the
       // participant is never told that refused data arrived.
-      const rejected = data.ratings.filter(r=>r.rejected).length;
+      const rejected = data.ratings.filter(r=>due(r)&&r.rejected).length;
       let state;
       if (STUDY.authFailed) state = " (submission refused: the study token was not accepted; your ratings are kept safely on this device)";
       else if (rejected) state = ` (${rejected} rating(s) were refused by the server and are kept on this device; please tell the study contact)`;
@@ -501,20 +524,23 @@
       bits.push("Ratings are submitted to "+hostname+state);
     } else if (STUDY.cc) bits.push("Data stay on this device, and a link back to Prolific appears when every item is done");
     host.replaceChildren(el("div",{className:"msg "+(STUDY.authFailed?"warn":"ok"),textContent:bits.join(". ")+"."}));
+    const panel=$("#c-submitted"); if (panel) panel.textContent=submissionState();
+  }
+  // What the completion panel says about the ratings of this link. It is written
+  // again whenever a submission ends, since the panel appears before the last
+  // rating has been answered.
+  function submissionState(){
+    const waiting=data.ratings.filter(due), rejected=waiting.filter(r=>r.rejected).length;
+    if (STUDY.authFailed && waiting.length) return ` ${waiting.length} rating(s) could not be submitted, because the study token was not accepted, and are stored on this device. Your work is not lost; please tell the study contact.`;
+    if (rejected) return ` ${rejected} rating(s) could not be submitted and are stored on this device. Your work is not lost; please tell the study contact.`;
+    if (waiting.length) return ` ${waiting.length} rating(s) are still being submitted; please keep this page open a moment.`;
+    return " All ratings have been submitted.";
   }
   function completionPanel(total, unknown){
     const wrap=el("div",{className:"msg ok"});
     wrap.append(el("span",{textContent:`Every item is complete for this session (${total} of ${total}). Thank you.`}));
     if (STUDY.atlas && unknown) wrap.append(document.createTextNode(` The ${unknown} word(s) recorded as unknown stay on this device and are not submitted.`));
-    if (STUDY.atlas){
-      const n=data.ratings.filter(r=>r.pending&&!r.rejected).length;
-      const rejected=data.ratings.filter(r=>r.rejected).length;
-      let msg;
-      if (rejected) msg = ` ${rejected} rating(s) could not be submitted and are stored on this device. Your work is not lost; please tell the study contact.`;
-      else if (n) msg = ` ${n} rating(s) are still being submitted; please keep this page open a moment.`;
-      else msg = " All ratings have been submitted.";
-      wrap.append(document.createTextNode(msg));
-    }
+    if (STUDY.atlas) wrap.append(el("span",{id:"c-submitted",textContent:submissionState()}));
     if (STUDY.cc){ const a=el("a",{href:"https://app.prolific.com/submissions/complete?cc="+encodeURIComponent(STUDY.cc),textContent:"Return to Prolific to complete your submission"}); a.style.marginLeft=".6rem"; a.style.fontWeight="600"; wrap.append(a); }
     return wrap;
   }
@@ -537,27 +563,39 @@
   function hasVoiceFor(code){ const base=baseTag(SPEECH_LANG[code]); if (!base) return false; return voices().some(v=>baseTag(v.lang)===base); }
   function speak(text, code){ if (!hasVoiceFor(code)) return; try { const u=new SpeechSynthesisUtterance(text); u.lang=SPEECH_LANG[code]||"en-GB"; u.rate=0.95; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {} }
 
+  function offerAloud(button){ if (button) button.style.display = hasVoiceFor(button.dataset.lang) ? "" : "none"; }
+
   // ===================== COLLECT =====================
   let collectIndex=0;
   function collectHelp(){ $("#c-help").textContent = $("#c-task").value==="rating"
     ? "To what extent do you experience this word? Rate every channel from 0 (not at all) to 5 (greatly): the first six by each sense, the last five by performing an action with that part of the body. A channel through which you do not experience the word at all is a 0, not a blank. If you do not know the meaning of the word, press \u201cDon\u2019t know this word\u201d. Press Enter on a field to save and move to the next word."
     : "Read the cue, then type the first single word the participant gives for it. If the participant gives none, press 'No name given'. Agreement across participants becomes the codability of that concept."; }
-  const ratedSet = (code,p) => new Set(data.ratings.filter(r=>r.language===code&&r.participant===p).map(r=>r.conceptId+"|"+r.word));
-  const namedSet = (code,p) => new Set(data.responses.filter(r=>r.language===code&&r.participant===p).map(r=>r.conceptId));
+  // Two words of one language can share a concept id (see sanitiseId), so an item is
+  // known by its id together with the word rated or the cue named. Naming skips
+  // stored by releases up to 0.3.0 have no cue and stand for every item with the id.
+  const skipKey = (task,i) => i.conceptId+"|"+(task==="rating" ? i.word : i.cue??i.gloss);
+  const isFor = (task,r,item) => r.conceptId===item.conceptId && (task==="rating" ? r.word===item.word : r.cue==null||r.cue===item.gloss);
+  const mine = (records,code,p) => records.filter(r=>r.language===code&&r.participant===p&&inStudy(r));
+  const doneSet = (records,task,code) => new Set(records.flatMap(r=> task==="naming"&&r.cue==null ? itemsFor(code).filter(i=>isFor(task,r,i)).map(i=>skipKey(task,i)) : [skipKey(task,r)]));
+  const answeredSetOf = (task,code,p) => doneSet(mine(task==="rating"?data.ratings:data.responses,code,p),task,code);
   // A word skipped as unknown is the Lancaster procedure's "don't know the meaning
   // of this word". It counts as done, so that a study session, a Prolific one
   // included, can finish, but it is kept apart from the ratings and never enters
   // the norms. Rating or naming the item later replaces the skip.
-  const skipKey = (task,i) => task==="rating" ? i.conceptId+"|"+i.word : i.conceptId;
-  const skippedSet = (task,code,p) => new Set(data.skips.filter(s=>s.task===task&&s.language===code&&s.participant===p).map(s=>skipKey(task,s)));
+  const skippedSet = (task,code,p) => doneSet(mine(data.skips.filter(s=>s.task===task),code,p),task,code);
   function recordSkip(task,code,p,item,answered){
     refresh();
     if (answered || skippedSet(task,code,p).has(skipKey(task,item))) return;
-    const rec={id:uuid(),task,language:code,conceptId:item.conceptId,participant:p,source:"browser",ts:Date.now(),appVersion:APP_VERSION};
-    if (task==="rating") rec.word=item.word;
-    if (STUDY.sid) rec.study=STUDY.sid; if (STUDY.ses) rec.session=STUDY.ses;
-    data.skips.push(rec); save(); }
-  const clearSkip = (task,code,p,item) => { data.skips=data.skips.filter(s=>!(s.task===task&&s.language===code&&s.participant===p&&skipKey(task,s)===skipKey(task,item))); };
+    const rec={id:uuid(),task,language:code,conceptId:item.conceptId,participant:p,source:"browser",ts:Date.now()};
+    if (task==="rating") rec.word=item.word; else rec.cue=item.gloss;
+    data.skips.push(stamp(rec)); save(); }
+  const clearSkip = (task,code,p,item) => { data.skips=data.skips.filter(s=>!(s.task===task&&s.language===code&&s.participant===p&&inStudy(s)&&isFor(task,s,item))); };
+  // As in the app, an answer supersedes a skip of the same item by the same
+  // participant in the same study, wherever the two records came from.
+  function dropAnsweredSkips(){
+    const key=(task,r)=>JSON.stringify([task,r.language,r.participant,skipKey(task,r),r.study,r.atlas]);
+    const answered=new Set([...data.ratings.map(r=>key("rating",r)), ...data.responses.map(r=>key("naming",r))]);
+    data.skips=data.skips.filter(s=>!answered.has(key(s.task,s))); }
 
   function renderCollect(){
     fillLangSelect($("#c-language")); collectHelp(); renderStudyNote();
@@ -565,7 +603,7 @@
     const items=itemsFor(code), area=$("#c-area"); area.replaceChildren();
     if (!items.length){ area.append(el("p",{className:"empty",textContent:"This language has no items yet. Build a study or add items under Build & manage."})); $("#c-progress").style.width="0%"; return; }
     if (!ID_RE.test(participant)){ area.append(el("p",{className:"empty",textContent:"Enter a participant code (letters, digits and -_.: only, without combining marks such as Devanagari vowel signs) to begin."})); $("#c-progress").style.width="0%"; return; }
-    const answeredSet = task==="rating" ? ratedSet(code,participant) : namedSet(code,participant);
+    const answeredSet = answeredSetOf(task,code,participant);
     const skipped = skippedSet(task,code,participant);
     const doneCount = items.filter(i=>answeredSet.has(skipKey(task,i))||skipped.has(skipKey(task,i))).length;
     const skippedCount = items.filter(i=>!answeredSet.has(skipKey(task,i))&&skipped.has(skipKey(task,i))).length;
@@ -576,7 +614,7 @@
     // link with an Atlas address only ratings leave the device, so there the
     // session needs at least one rating, whichever task is selected.
     if (doneCount===items.length){
-      const contributed = STUDY.atlas ? data.ratings.some(r=>r.language===code&&r.participant===participant) : doneCount>skippedCount;
+      const contributed = STUDY.atlas ? mine(data.ratings,code,participant).length>0 : doneCount>skippedCount;
       if (contributed) area.append(completionPanel(items.length, skippedCount));
       else area.append(el("div",{className:"msg warn",textContent: STUDY.atlas ? "Rate at least one word to finish: this study collects ratings." : task==="rating" ? "Every word has been marked as unknown. Rate at least one word you know to finish." : "No name has been recorded yet. Record at least one name to finish."}));
     }
@@ -597,8 +635,11 @@
 
     const controls=el("div",{className:"inline"});
     controls.append(el("button",{className:"ghost",type:"button",textContent:"◀ Previous",onclick:()=>{ collectIndex=(collectIndex-1+items.length)%items.length; renderCollect(); }}));
-    // The button appears only if a voice exists for the language being read.
-    if (hasVoiceFor(cueLang)) controls.append(el("button",{className:"ghost",type:"button",textContent:"🔊 Read aloud",onclick:()=>speak(cue.textContent, cueLang)}));
+    // The button appears only if a voice exists for the language being read. The
+    // browser may announce its voices after the item is drawn, so the button is
+    // then shown on its own: drawing the item again would clear unsaved entries.
+    const aloud=el("button",{id:"c-aloud",className:"ghost",type:"button",textContent:"🔊 Read aloud",onclick:()=>speak(cue.textContent, cueLang)});
+    aloud.dataset.lang=cueLang; controls.append(aloud); offerAloud(aloud);
     controls.append(el("button",{className:"ghost",type:"button",textContent:"Next ▶",onclick:()=>{ collectIndex=(collectIndex+1)%items.length; renderCollect(); }}));
     // Moving on records nothing. Only this button records the item as unknown, and
     // it is offered only while the item is neither answered nor already recorded.
@@ -609,7 +650,7 @@
     area.append(controls);
 
     if (task==="rating"){
-      const saved=()=>data.ratings.find(r=>r.language===code&&r.participant===participant&&r.conceptId===item.conceptId&&r.word===item.word);
+      const saved=()=>mine(data.ratings,code,participant).find(r=>isFor("rating",r,item));
       const existing=saved();
       const grid=el("div",{className:"rating-grid"}), inputs={};
       for (const dim of ALL){ const id="cr-"+dim; const inp=el("input",{type:"number",id,min:"0",max:"5",step:"0.5",inputMode:"decimal"});
@@ -626,12 +667,12 @@
         for (const dim of ALL){ const v=inputs[dim].value; if (v!==""){ dims[dim]=Number(v); any=true; } }
         if (!any){ $("#c-help").textContent="Enter at least one rating between 0 and 5 before saving."; return; }
         refresh(); const existing=saved();
-        if (existing){ existing.dims=dims; existing.ts=Date.now(); existing.appVersion=APP_VERSION; } else data.ratings.push(stamp({id:uuid(),language:code,conceptId:item.conceptId,word:item.word,participant,dims,source:"browser",ts:Date.now()}));
+        if (existing){ existing.dims=dims; existing.ts=Date.now(); existing.appVersion=APP_VERSION; } else { const rec=stamp({id:uuid(),language:code,conceptId:item.conceptId,word:item.word,participant,dims,source:"browser",ts:Date.now()}); if (STUDY.atlas) rec.pending=true; data.ratings.push(rec); }
         clearSkip("rating",code,participant,item);
         save(); if (STUDY.atlas) flushSync(); collectIndex=(collectIndex+1)%items.length; renderCollect(); }
       btn.onclick=saveRating;
     } else {
-      const saved=()=>data.responses.find(r=>r.language===code&&r.participant===participant&&r.conceptId===item.conceptId);
+      const saved=()=>mine(data.responses,code,participant).find(r=>isFor("naming",r,item));
       const existing=saved();
       const inp=el("input",{type:"text",id:"cn-name",placeholder:"name given",autocomplete:"off"}); inp.setAttribute("dir","auto"); inp.lang=code; if (existing) inp.value=existing.name;
       area.append(el("label",{htmlFor:"cn-name",textContent:"Name"}), inp);
@@ -639,7 +680,7 @@
       function saveName(){ const name=inp.value.trim(); if (!name){ $("#c-help").textContent="Type a name before saving."; return; }
         const length=name.split(/\s+/).filter(Boolean).length;
         refresh(); const existing=saved();
-        if (existing){ existing.name=name; existing.length=length; existing.ts=Date.now(); existing.appVersion=APP_VERSION; } else { const rec={id:uuid(),language:code,conceptId:item.conceptId,cue:item.gloss,name,length,participant,source:"browser",ts:Date.now(),appVersion:APP_VERSION}; if (STUDY.sid) rec.study=STUDY.sid; if (STUDY.ses) rec.session=STUDY.ses; data.responses.push(rec); }
+        if (existing){ existing.name=name; existing.length=length; existing.ts=Date.now(); existing.appVersion=APP_VERSION; } else data.responses.push(stamp({id:uuid(),language:code,conceptId:item.conceptId,cue:item.gloss,name,length,participant,source:"browser",ts:Date.now()}));
         clearSkip("naming",code,participant,item);
         save(); collectIndex=(collectIndex+1)%items.length; renderCollect(); }
       inp.addEventListener("keydown",ev=>{ if (ev.key==="Enter") saveName(); }); btn.onclick=saveName;
@@ -650,13 +691,13 @@
   let sortKey="word", sortDir=1;
   function normRows(code){
     const groups={};
-    for (const r of data.ratings){ if (r.language!==code) continue; const key=r.conceptId+"|"+r.word; (groups[key]=groups[key]||{conceptId:r.conceptId,word:r.word,vectors:[]}).vectors.push(r.dims); }
+    for (const r of data.ratings){ if (r.language!==code) continue; const key=r.conceptId+"|"+r.word; const g=groups[key]=groups[key]||{conceptId:r.conceptId,word:r.word,vectors:[],participants:new Set()}; g.vectors.push(r.dims); g.participants.add(r.participant); }
     return Object.values(groups).map(g=>{ const avg=averageRatings(g.vectors,ALL); const dom=dominantModality(avg,PERCEPTUAL), f=featureOf(code,g.conceptId,g.word);
       // Between-rater dispersion, averaged over the perceptual channels that
       // more than one person rated. It describes how far raters spread, which is
       // not a reliability coefficient and runs in the opposite direction to one.
       const spreads=PERCEPTUAL.map(d=>sd(g.vectors.map(v=>v[d]).filter(x=>typeof x==="number"))).filter(x=>x!==null);
-      return {conceptId:g.conceptId,word:g.word,n:g.vectors.length,avg,counts:ratedCounts(g.vectors,ALL),dominant:dom.modality,maxStrength:dom.strength,exclusivity:modalityExclusivity(avg,PERCEPTUAL),channels:ratedChannelCount(avg,PERCEPTUAL),spread:mean(spreads),band:f.band,conc:f.conc,freq:f.freq}; });
+      return {conceptId:g.conceptId,word:g.word,participants:g.participants,n:g.vectors.length,avg,counts:ratedCounts(g.vectors,ALL),dominant:dom.modality,maxStrength:dom.strength,exclusivity:modalityExclusivity(avg,PERCEPTUAL),channels:ratedChannelCount(avg,PERCEPTUAL),spread:mean(spreads),band:f.band,conc:f.conc,freq:f.freq}; });
   }
   function renderExplore(){
     fillLangSelect($("#e-language"));
@@ -667,18 +708,20 @@
     const cols=[["concept","Concept"],["word","Word"],["conc","Concreteness"],["freq","Zipf freq."],["n","Raters"],["dominant","Dominant"],["maxStrength","Max strength"],["exclusivity","Exclusivity"],["spread","Rater dispersion"]];
     const thead=$("#e-norms thead"), tbody=$("#e-norms tbody");
     thead.replaceChildren(el("tr",{}, cols.map(([k,l])=>{ const th=el("th",{textContent:l+(sortKey===k?(sortDir>0?" ▲":" ▼"):"")}); th.onclick=()=>{ sortDir=sortKey===k?-sortDir:1; sortKey=k; renderExplore(); }; return th; })));
-    const parts=new Set(data.ratings.filter(r=>r.language===code).map(r=>r.participant));
+    const parts=new Set(rows.flatMap(r=>[...r.participants]));
     $("#e-status").textContent = rows.length ? `${rows.length} word${rows.length===1?"":"s"} shown, from ${parts.size} participant(s).` : "No ratings to show. Collect some, or load a sample of ratings under Build & manage.";
-    const get=(r,k)=> k==="concept"?r.conceptId : k==="word"?r.word : (r[k]??-1);
+    const get=(r,k)=> k==="concept"?r.conceptId : k==="word"?r.word : k==="dominant"?(LABELS[r.dominant]||"") : (r[k]??-1);
     rows.sort((a,b)=>{ const x=get(a,sortKey),y=get(b,sortKey); return (typeof x==="number"?x-y:String(x).localeCompare(String(y)))*sortDir; });
     tbody.replaceChildren(...rows.map(r=>{ const tr=el("tr"); const w=el("td",{className:"word",textContent:r.word}); w.setAttribute("dir","auto");
       const conc = typeof r.conc==="number" ? el("span",{className:"pill "+r.band,textContent:`${r.conc} ${r.band}`}) : (r.band?el("span",{className:"pill "+r.band,textContent:r.band}):document.createTextNode(""));
       tr.append(el("td",{textContent:r.conceptId}), w, el("td",{},[conc]), el("td",{textContent:typeof r.freq==="number"?r.freq.toFixed(2):""}),
         el("td",{textContent:r.n}), el("td",{textContent:LABELS[r.dominant]||""}), el("td",{textContent:show(r.maxStrength)}), el("td",{textContent:show(r.exclusivity)}), el("td",{textContent:show(r.spread)})); return tr; }));
 
-    const cg={}; for (const r of data.responses){ if (r.language!==code) continue; (cg[r.conceptId]=cg[r.conceptId]||[]).push(r); }
+    // Grouped by cue as well as concept id, and the cue is shown where two share an id.
+    const cg=new Map(); for (const r of data.responses){ if (r.language!==code) continue; const key=skipKey("naming",r); if (!cg.has(key)) cg.set(key,[]); cg.get(key).push(r); }
+    const cues=[...cg.values()].map(rs=>rs[0]), shared=id=>cues.filter(r=>r.conceptId===id).length>1;
     const cbody=$("#e-cod tbody");
-    const crows=Object.entries(cg).map(([concept,rs])=>{ const counts=tally(rs.map(r=>r.name)); return {concept,n:rs.length,distinct:Object.keys(counts).length,agreement:agreement(counts),len:mean(rs.map(r=>r.length||0))}; });
+    const crows=[...cg.values()].map(rs=>{ const counts=tally(rs.map(r=>r.name)), {conceptId,cue}=rs[0]; return {concept:shared(conceptId)?`${conceptId} (${cue})`:conceptId,n:rs.length,distinct:Object.keys(counts).length,agreement:agreement(counts),len:mean(rs.map(r=>r.length||0))}; });
     cbody.replaceChildren(...(crows.length ? crows.map(c=>el("tr",{},[el("td",{textContent:c.concept}),el("td",{textContent:c.n}),el("td",{textContent:c.distinct}),el("td",{textContent:show(c.agreement)}),el("td",{textContent:c.len.toFixed(2)})])) : [el("tr",{},[el("td",{colSpan:5,className:"empty",textContent:"No naming responses yet for this language."})])]));
   }
   // A copy of csvCell in src/server/export.js, which test/browser-export.test.js
@@ -687,7 +730,7 @@
   // formula. The apostrophe stays in the file, so R and pandas read it as part of
   // the value. buildJsPsychHtml copies csvq into the exported experiment.
   const csvq = c => { if (c===null||c===undefined) return ""; let t=String(c); if (/^[=+\-@\t\r]/.test(t)) t="'"+t; return /[",\n\r]/.test(t) ? `"${t.replace(/"/g,'""')}"` : t; };
-  function downloadCsv(){
+  function downloadCsv(){ refresh();
     const code=$("#e-language").value, rows=normRows(code);
     const header=["concept_id","word","concreteness","zipf_frequency","n_records",...ALL.flatMap(d=>["mean_"+d,"n_"+d]),"dominant_modality","max_perceptual_strength","modality_exclusivity","n_perceptual_channels"];
     const lines=[header.join(",")];
@@ -697,7 +740,7 @@
   }
   // Trial-level ratings in long format, one row per participant, word and
   // dimension, for archiving and independent reanalysis alongside the norms.
-  function downloadLongCsv(){
+  function downloadLongCsv(){ refresh();
     const code=$("#e-language").value;
     const lines=[["participant","language","concept_id","word","dimension","rating","study","session","timestamp","app_version"].join(",")];
     for (const r of data.ratings){ if (r.language!==code) continue;
@@ -731,7 +774,7 @@
     const payload = {
       language: {code:lm.code, name:lm.name||code, script:lm.script||"", direction:lm.direction||"ltr"},
       dims: ALL, labels: RATING_LABELS, appVersion: APP_VERSION,
-      items: itemsFor(code).map(i=>({conceptId:i.conceptId, word:i.word, gloss:i.gloss}))
+      items: jsPsychItems(code).map(i=>({conceptId:i.conceptId, word:i.word, gloss:i.gloss}))
     };
     const json = JSON.stringify(payload).replace(/</g,"\\u003c");
     return [
@@ -814,9 +857,12 @@
 '<\/script>','</body>','</html>'
     ].join("\n");
   }
-  function exportJsPsych(){
+  // An item listed twice is rated once, since two ratings of one word by one person
+  // would count as two raters.
+  function jsPsychItems(code){ const seen=new Set(); return itemsFor(code).filter(i=>{ const key=i.conceptId+"|"+i.word; return !seen.has(key) && seen.add(key); }); }
+  function exportJsPsych(){ refresh();
     const code=$("#j-lang").value;
-    const n=itemsFor(code).length;
+    const n=jsPsychItems(code).length;
     if (!n){ flash("manage","This language has no items yet. Build a study or add items first.","warn"); return; }
     downloadBlob(buildJsPsychHtml(code),"text/html",`senselex-jspsych-${code}.html`);
     flash("manage",`Exported ${n} item(s) as a jsPsych experiment. Host the file anywhere static, or adapt it for a jsPsych-compatible platform; its data import back here through Import.`,"ok");
@@ -874,7 +920,7 @@
     else { const tbl=el("table"); tbl.append(el("thead",{},el("tr",{},["Language","Concept","Gloss","Word","Conc.","Zipf",""].map(h=>el("th",{textContent:h})))));
       const tb=el("tbody");
       for (const it of shown.slice(0,400)){ const w=el("td",{className:"word",textContent:it.word}); w.setAttribute("dir","auto");
-        const del=el("button",{className:"ghost",type:"button",title:"Remove this word from your list on this device only. Nothing is shared, and saved ratings are kept.",textContent:"Remove",onclick:()=>{ refresh(); const at=data.items.findIndex(i=>i.language===it.language&&i.conceptId===it.conceptId&&i.word===it.word); if (at>=0) data.items.splice(at,1); save(); renderManage(); refreshSelectors(); }});
+        const del=el("button",{className:"ghost",type:"button",title:"Remove this word from your list on this device only. Nothing is shared, and saved ratings are kept.",textContent:"Remove",onclick:()=>{ refresh(); const at=data.items.findIndex(i=>JSON.stringify(i)===JSON.stringify(it)); if (at>=0) data.items.splice(at,1); save(); renderManage(); refreshSelectors(); }});
         tb.append(el("tr",{},[el("td",{textContent:it.language}),el("td",{textContent:it.conceptId}),el("td",{textContent:it.gloss}),w,el("td",{textContent:typeof it.concretenessValue==="number"?it.concretenessValue:(it.concreteness||"")}),el("td",{textContent:typeof it.frequency==="number"?it.frequency:""}),el("td",{},[del])])); }
       tbl.append(tb); host.append(el("div",{className:"table-wrap"},[tbl]));
       if (shown.length>400) host.append(el("p",{className:"help",textContent:"Showing the first 400. Filter to narrow the list."}));
@@ -901,20 +947,35 @@
     if (data.languages.some(l=>l.code===code)){ flash("manage","That language code already exists.","warn"); return; }
     data.languages.push({code,name,script,direction,family:"added"}); save(); $("#m-newcode").value=$("#m-newname").value=$("#m-newscript").value=""; renderManage(); refreshSelectors(); flash("manage","Language added.","ok"); }
 
-  function exportData(){ downloadBlob(JSON.stringify({...data, exportedWith:"SenseLex "+APP_VERSION},null,2),"application/json",`senselex-dataset-${new Date().toISOString().slice(0,10)}.json`); }
+  function exportData(){ refresh(); downloadBlob(JSON.stringify({...data, exportedWith:"SenseLex "+APP_VERSION},null,2),"application/json",`senselex-dataset-${new Date().toISOString().slice(0,10)}.json`); }
+  // What each kind of record needs for the page to work with it. A file with a
+  // record that lacks any of it is refused whole, before anything is stored.
+  const RECORD_FIELDS = { languages:["code","name"], items:["language","conceptId","gloss","word"], ratings:["id","language","conceptId","word","participant"],
+    responses:["id","language","conceptId","participant","name"], skips:["id","task","language","conceptId","participant"] };
+  function checkDataset(inc){
+    if (!inc||!Array.isArray(inc.languages)) throw new Error("it has no list of languages");
+    for (const [kind,fields] of Object.entries(RECORD_FIELDS)){
+      if (inc[kind]===undefined) continue;
+      if (!Array.isArray(inc[kind])) throw new Error(`its ${kind} are not a list`);
+      inc[kind].forEach((r,i)=>{ const at=`number ${i+1} of its ${kind}`;
+        const lacking=fields.find(f=>!r||typeof r[f]!=="string"||!r[f].trim());
+        if (lacking) throw new Error(`${at} has no ${lacking}`);
+        if (kind!=="ratings") return;
+        if (!r.dims||typeof r.dims!=="object") throw new Error(`${at} has no dims`);
+        const wrong=ALL.find(d=>{ const v=r.dims[d]; return v!==undefined&&v!==null&&!(typeof v==="number"&&v>=0&&v<=5); });
+        if (wrong) throw new Error(`${at} has a ${wrong} value that is not a number from 0 to 5`); }); }
+  }
   function importData(file){ const reader=new FileReader();
-    reader.onload=()=>{ try { const inc=JSON.parse(reader.result); if (!inc||!Array.isArray(inc.languages)) throw new Error("shape");
+    reader.onload=()=>{ try { const inc=JSON.parse(reader.result); checkDataset(inc);
       refresh();
       const seenL=new Set(data.languages.map(l=>l.code)); for (const l of inc.languages||[]) if (!seenL.has(l.code)) data.languages.push(l);
       const ik=i=>i.language+"|"+i.conceptId+"|"+i.word; const seenI=new Set(data.items.map(ik)); for (const i of inc.items||[]) if (!seenI.has(ik(i))) data.items.push(i);
       const seenR=new Set(data.ratings.map(r=>r.id)); for (const r of inc.ratings||[]) if (!seenR.has(r.id)) data.ratings.push(r);
       const seenN=new Set(data.responses.map(r=>r.id)); for (const r of inc.responses||[]) if (!seenN.has(r.id)) data.responses.push(r);
-      const seenS=new Set(data.skips.map(s=>s.id)); for (const s of Array.isArray(inc.skips)?inc.skips:[]) if (!seenS.has(s.id)) data.skips.push(s);
-      // As in the app, an answer supersedes a skip of the same item by the same participant.
-      const answered=new Set([...data.ratings.map(r=>"rating|"+r.language+"|"+r.participant+"|"+skipKey("rating",r)), ...data.responses.map(r=>"naming|"+r.language+"|"+r.participant+"|"+skipKey("naming",r))]);
-      data.skips=data.skips.filter(s=>!answered.has(s.task+"|"+s.language+"|"+s.participant+"|"+skipKey(s.task,s)));
+      const seenS=new Set(data.skips.map(s=>s.id)); for (const s of inc.skips||[]) if (!seenS.has(s.id)) data.skips.push(s);
+      dropAnsweredSkips();
       save(); refreshSelectors(); renderManage(); flash("manage","Dataset imported and merged.","ok");
-    } catch { flash("manage","That file could not be read as a SenseLex dataset.","warn"); } };
+    } catch (error) { flash("manage",`That file could not be read as a SenseLex dataset, and nothing was imported: ${error instanceof SyntaxError ? "it is not valid JSON" : error.message}.`,"warn"); } };
     reader.readAsText(file); }
   function loadSample(){
     const ex=[
@@ -935,12 +996,11 @@
       list.forEach((nm,i)=>{ const id=`sampn-${language}-${conceptId}-${i}`; if (!data.responses.some(r=>r.id===id)) data.responses.push({id,language,conceptId,cue:conceptId.toLowerCase(),name:nm,length:nm.split(/\s+/).length,participant:`S${i+1}`,source:"sample",ts:Date.now(),appVersion:APP_VERSION}); }); }
     save(); refreshSelectors(); renderManage(); flash("manage",`Loaded a sample of ${added} ratings and some naming responses, nearly all in English with a few Spanish ratings. In the Explore tab, choose English to see the norms.`,"ok");
   }
-  function resetAll(){ if (!confirm("Remove all languages, items and collected data from this browser and return to the starter set?")) return; data=defaultDataset(); save(); refreshSelectors(); renderManage(); renderCollect(); flash("manage","Reset to the starter set.","ok"); }
+  function resetAll(){ if (!confirm("Remove all languages, items and collected data from this browser and return to the starter set?")) return; data=defaultDataset(); unsaved=false; save(); refreshSelectors(); renderManage(); renderCollect(); flash("manage","Reset to the starter set.","ok"); }
 
   // ----- wiring -----
   function refreshSelectors(){ for (const id of ["#c-language","#e-language","#m-lang","#j-lang"]) fillLangSelect($(id)); renderStatus(); }
-  let currentView="collect";
-  function showView(v){ currentView=v;
+  function showView(v){ refresh(); refreshSelectors();
     for (const b of document.querySelectorAll("#tabs button")) b.setAttribute("aria-selected", String(b.dataset.view===v));
     for (const s of document.querySelectorAll(".view")) s.classList.toggle("active", s.id==="view-"+v);
     if (v==="collect") renderCollect(); else if (v==="explore") renderExplore(); else renderManage(); }
@@ -956,7 +1016,7 @@
   window.addEventListener("online",()=>{ if (STUDY.atlas) flushSync(); });
   document.querySelectorAll("#tabs button").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
   $("#c-language").addEventListener("change",()=>{ collectIndex=0; renderCollect(); });
-  $("#c-participant").addEventListener("input",renderCollect);
+  $("#c-participant").addEventListener("input",()=>{ collectIndex=0; renderCollect(); });
   $("#c-task").addEventListener("change",()=>{ collectIndex=0; renderCollect(); });
   $("#e-language").addEventListener("change",renderExplore);
   $("#e-concreteness").addEventListener("change",renderExplore);
@@ -976,7 +1036,7 @@
   $("#d-import").addEventListener("change",e=>{ if (e.target.files[0]) importData(e.target.files[0]); e.target.value=""; });
   $("#d-sample").addEventListener("click",loadSample);
   $("#d-reset").addEventListener("click",resetAll);
-  if ("speechSynthesis" in window) window.speechSynthesis.onvoiceschanged = () => { if (currentView==="collect") renderCollect(); };
+  if ("speechSynthesis" in window) window.speechSynthesis.onvoiceschanged = () => offerAloud($("#c-aloud"));
 
   // ----- Theme (light/dark toggle, remembered on this device) -----
   const THEME_KEY = "senselex.theme";

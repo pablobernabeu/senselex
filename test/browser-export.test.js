@@ -97,6 +97,8 @@ const language = { code: 'xx', name: 'Lang <i>x</i> & co', script: 'Latin', dire
 const items = [
   { language: 'xx', conceptId: 'TAG', gloss: 'tag', word: '<img src=x onerror="alert(1)">' },
   { language: 'xx', conceptId: 'AMP', gloss: 'ampersand', word: 'AT&T' },
+  // Listed twice, so it is rated once.
+  { language: 'xx', conceptId: 'AMP', gloss: 'and', word: 'AT&T' },
 ];
 
 // The exported page for language xx, built by the page's own buildJsPsychHtml.

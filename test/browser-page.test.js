@@ -6,6 +6,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -34,10 +35,12 @@ function browserTest(name, drive) {
       return;
     }
     try {
-      const context = await browser.newContext();
+      const shared = await browser.newContext();
       const errors = [];
-      const open = async (url = PAGE) => {
-        const page = await context.newPage();
+      // Pages share one storage, unless a test asks for a browser of its own by
+      // giving options for it, such as a locale.
+      const open = async (url = PAGE, options = null) => {
+        const page = await (options ? await browser.newContext(options) : shared).newPage();
         page.on('pageerror', (error) => errors.push(error.message));
         await page.goto(url);
         return page;
@@ -59,6 +62,33 @@ async function startCollecting(page, participant, { language = 'eng', task = 'ra
   await page.selectOption('#c-task', task);
   await page.fill('#c-participant', participant);
 }
+
+const importFile = async (page, dataset) => {
+  await show(page, 'manage');
+  await page.evaluate(() => document.querySelector('#m-msg').replaceChildren());
+  await page.setInputFiles('#d-import', { name: 'd.json', mimeType: 'application/json', buffer: Buffer.from(typeof dataset === 'string' ? dataset : JSON.stringify(dataset)) });
+  await page.waitForFunction(() => document.querySelector('#m-msg').textContent !== '');
+  return page.textContent('#m-msg');
+};
+const download = async (page, button) => {
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click(button)]);
+  return readFileSync(await file.path(), 'utf8');
+};
+const cells = (page, table) => page.$$eval(`${table} tbody tr`, (trs) => trs.map((tr) => [...tr.cells].map((td) => td.textContent)));
+
+// An Atlas that holds Basque and the page's six core concepts.
+async function basqueAtlas(overrides = {}) {
+  const server = await startTestServer({ SENSELEX_CORS_ORIGINS: 'null', ...overrides });
+  server.repo.upsertLanguage({ code: 'eus', name: 'Basque', script: 'Latin' });
+  for (const id of ['WATER', 'FIRE', 'SUN', 'HAND', 'FISH', 'MILK']) server.repo.upsertConcept({ id, gloss: id.toLowerCase() });
+  return { ...server, held: () => server.db.prepare('SELECT COUNT(*) AS n FROM ratings').get().n };
+}
+const studyLink = (server, { study, token = 'test-token' } = {}) =>
+  `${PAGE}?lang=eus&task=rating&cc=CODE&PROLIFIC_PID=P9&token=${token}&atlas=${encodeURIComponent(server.base)}${study ? `&STUDY_ID=${study}` : ''}`;
+const rate = async (page, times, value = '3') => {
+  for (let i = 0; i < times; i += 1) { await page.fill('#cr-touch', value); await save(page); }
+};
+const panel = (page) => page.textContent('#c-area');
 
 // A concept with a single naming response has no agreement figure, because
 // agreement needs two responses to compare. Explore must show that cell blank,
@@ -225,6 +255,280 @@ browserTest('a study link submits every rating to the Atlas once', async (open) 
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('senselex.dataset.v5')).ratings.every((r) => !r.pending));
     assert.equal((await stored(page)).ratings.length, 2);
     assert.equal(server.db.prepare('SELECT COUNT(*) AS n FROM ratings').get().n, 2);
+  } finally {
+    await server.stop();
+  }
+});
+
+browserTest('a second study in the same browser starts afresh and reaches its own Atlas', async (open) => {
+  for (const [first, second] of [['A', 'B'], [undefined, undefined]]) {
+    const servers = [await basqueAtlas(), await basqueAtlas()];
+    try {
+      const one = await open(studyLink(servers[0], { study: first }), {});
+      await rate(one, 6);
+      await one.waitForFunction(() => /All ratings have been submitted/.test(document.querySelector('#c-area').textContent));
+      await one.goto(studyLink(servers[1], { study: second }));
+      assert.match(await panel(one), /item 1 of 6 · 0 done by P9/);
+      await rate(one, 6, '4');
+      await one.waitForFunction(() => /All ratings have been submitted/.test(document.querySelector('#c-area').textContent));
+      assert.deepEqual(servers.map((s) => s.held()), [6, 6]);
+      assert.deepEqual((await stored(one)).ratings.map((r) => r.dims.touch), [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]);
+      await one.goto(studyLink(servers[0], { study: first }));
+      assert.match(await panel(one), /Every item is complete for this session \(6 of 6\)/);
+    } finally {
+      for (const server of servers) await server.stop();
+    }
+  }
+});
+
+browserTest('ratings that wait for one Atlas are not sent to another', async (open) => {
+  const servers = [await basqueAtlas(), await basqueAtlas()];
+  try {
+    const page = await open(studyLink(servers[0], { study: 'A', token: 'wrong' }));
+    await rate(page, 3);
+    await page.waitForFunction(() => /token was not accepted/.test(document.querySelector('#c-study').textContent));
+    await page.goto(studyLink(servers[1], { study: 'B' }));
+    await rate(page, 1);
+    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
+    assert.deepEqual(servers.map((s) => s.held()), [0, 1]);
+    // A rating left waiting by 0.3.0 has no address.
+    await page.evaluate(() => { const key = 'senselex.dataset.v5'; const d = JSON.parse(localStorage.getItem(key)); for (const r of d.ratings) delete r.atlas; localStorage.setItem(key, JSON.stringify(d)); });
+    await page.goto(studyLink(servers[0], { study: 'A' }));
+    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
+    assert.deepEqual(servers.map((s) => s.held()), [3, 1]);
+  } finally {
+    for (const server of servers) await server.stop();
+  }
+});
+
+browserTest('ratings that wait follow their study to a new address', async (open) => {
+  const servers = [await basqueAtlas(), await basqueAtlas()];
+  try {
+    const page = await open(studyLink(servers[0], { study: 'A', token: 'wrong' }));
+    await rate(page, 2);
+    await page.waitForFunction(() => /token was not accepted/.test(document.querySelector('#c-study').textContent));
+    await page.goto(studyLink(servers[1], { study: 'A' }));
+    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
+    assert.deepEqual(servers.map((s) => s.held()), [0, 2]);
+  } finally {
+    for (const server of servers) await server.stop();
+  }
+});
+
+browserTest('the completion panel follows the submission to its end', async (open) => {
+  const server = await basqueAtlas();
+  try {
+    const page = await open(studyLink(server));
+    await rate(page, 6);
+    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
+    assert.match(await panel(page), /All ratings have been submitted/);
+
+    const refused = await open(studyLink(server, { token: 'wrong' }), {});
+    await rate(refused, 6);
+    await refused.waitForFunction(() => /token was not accepted/.test(document.querySelector('#c-study').textContent));
+    assert.match(await panel(refused), /6 rating\(s\) could not be submitted, because the study token was not accepted/);
+  } finally {
+    await server.stop();
+  }
+});
+
+browserTest('a file with an unusable record is refused whole', async (open) => {
+  const page = await open();
+  await startCollecting(page, 'P01');
+  await rate(page, 1);
+  const before = await stored(page);
+  const good = { id: 'x1', language: 'eng', conceptId: 'TEA', word: 'tea', participant: 'P9', dims: { smell: 4, taste: null } };
+  const file = (changes) => ({ languages: [{ code: 'eng', name: 'English' }], items: [], ratings: [good], responses: [], skips: [], ...changes });
+  const without = (field) => { const { [field]: gone, ...rest } = good; return rest; };
+  for (const [dataset, reason] of [
+    [file({ languages: [{ code: 'eng', name: 'English' }, { code: 'nld' }] }), /number 2 of its languages has no name/],
+    [file({ ratings: [good, without('dims')] }), /number 2 of its ratings has no dims/],
+    [file({ ratings: [without('id')] }), /number 1 of its ratings has no id/],
+    [file({ ratings: [{ ...good, dims: { vision: 50 } }] }), /vision value that is not a number from 0 to 5/],
+    [file({ responses: { 0: {} } }), /its responses are not a list/],
+    [{ items: [] }, /no list of languages/],
+    ['{', /not valid JSON/],
+  ]) {
+    assert.match(await importFile(page, dataset), reason);
+    assert.deepEqual(await stored(page), before);
+  }
+  assert.match(await importFile(page, file()), /imported and merged/);
+  assert.equal((await stored(page)).ratings.length, 2);
+  // The page's own export comes back unchanged.
+  const exported = JSON.parse(await download(page, '#d-export'));
+  const other = await open(PAGE, {});
+  assert.match(await importFile(other, exported), /imported and merged/);
+  assert.deepEqual((await stored(other)).ratings, exported.ratings);
+});
+
+browserTest('a dataset that an earlier release stored unchecked opens again', async (open) => {
+  const page = await open();
+  await page.evaluate(() => localStorage.setItem('senselex.dataset.v5', JSON.stringify({
+    version: 5, languages: [{ code: 'eng', name: 'English' }, { code: 'nld' }], items: [], responses: [], skips: [],
+    ratings: [{ id: 'a', language: 'eng', conceptId: 'TEA', word: 'tea', participant: 'P1' }, { id: 'b', language: 'eng', conceptId: 'TEA', word: 'tea', participant: 'P2', dims: { taste: 5 } }],
+  })));
+  await page.reload();
+  await show(page, 'explore');
+  await page.selectOption('#e-language', 'eng');
+  assert.equal((await cells(page, '#e-norms'))[0][5], 'Taste');
+});
+
+browserTest('views and downloads include what another tab has saved', async (open) => {
+  const manager = await open();
+  await show(manager, 'manage');
+  const collector = await open();
+  await startCollecting(collector, 'P01', { language: 'eus' });
+  await rate(collector, 3);
+  assert.equal(JSON.parse(await download(manager, '#d-export')).ratings.length, 3);
+  await show(manager, 'explore');
+  await manager.selectOption('#e-language', 'eus');
+  assert.equal((await cells(manager, '#e-norms')).length, 3);
+  await rate(collector, 1);
+  assert.equal((await download(manager, '#e-download-long')).trim().split('\n').length, 5);
+  assert.equal((await download(manager, '#e-download-csv')).trim().split('\n').length, 5);
+});
+
+browserTest('the save after a failed one keeps what another tab stored meanwhile', async (open) => {
+  const [first, second] = [await open(), await open()];
+  await startCollecting(first, 'A1', { language: 'eus' });
+  await startCollecting(second, 'B1', { language: 'eus' });
+  await rate(first, 1);
+  await first.evaluate(() => { window.setItem = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await rate(first, 1);
+  await rate(second, 3);
+  await first.evaluate(() => { Storage.prototype.setItem = window.setItem; });
+  await rate(first, 1);
+  assert.deepEqual((await stored(first)).ratings.map((r) => r.participant).sort(), ['A1', 'A1', 'A1', 'B1', 'B1', 'B1']);
+
+  // A reset after a failed save still removes everything.
+  await first.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+  await rate(first, 1);
+  await first.evaluate(() => { Storage.prototype.setItem = window.setItem; });
+  first.on('dialog', (dialog) => dialog.accept());
+  await show(first, 'manage');
+  await first.click('#d-reset');
+  assert.equal((await stored(first)).ratings.length, 0);
+});
+
+browserTest('every participant sees the items in the same order from the first', async (open) => {
+  const orders = [];
+  for (const locale of ['en-GB', 'zh-CN', 'ko-KR', 'fi-FI', 'cs-CZ']) {
+    const page = await open(PAGE, { locale });
+    orders.push(await page.evaluate(() => JSON.stringify(defaultDataset().items.map((i) => [i.language, i.word]))));
+  }
+  assert.equal(new Set(orders).size, 1);
+
+  const page = await open();
+  await startCollecting(page, 'P01', { language: 'eus' });
+  await rate(page, 3);
+  await page.fill('#c-participant', 'P02');
+  assert.match(await panel(page), /item 1 of 6 · 0 done by P02/);
+});
+
+browserTest('two words that share a concept id are named apart', async (open) => {
+  const page = await open();
+  await startCollecting(page, 'P01', { language: 'hin', task: 'naming' });
+  const pair = await page.evaluate(() => {
+    const items = itemsFor('hin');
+    const second = items.findIndex((i, at) => items.findIndex((j) => j.conceptId === i.conceptId) < at);
+    return { first: items.findIndex((i) => i.conceptId === items[second].conceptId), second, cues: items.filter((i) => i.conceptId === items[second].conceptId).map((i) => i.gloss) };
+  });
+  const goTo = async (index) => { await page.selectOption('#c-task', 'rating'); await page.selectOption('#c-task', 'naming'); for (let i = 0; i < index; i += 1) await page.click('#c-area button:has-text("Next")'); };
+  for (const [index, name] of [[pair.first, 'one'], [pair.second, 'two']]) {
+    await goTo(index);
+    assert.equal(await page.inputValue('#cn-name'), '');
+    await page.fill('#cn-name', name);
+    await save(page);
+  }
+  assert.deepEqual((await stored(page)).responses.map((r) => [r.cue, r.name]), [[pair.cues[0], 'one'], [pair.cues[1], 'two']]);
+  await show(page, 'explore');
+  await page.selectOption('#e-language', 'hin');
+  assert.deepEqual((await cells(page, '#e-cod')).map((row) => row[1]), ['1', '1']);
+  assert.equal(new Set((await cells(page, '#e-cod')).map((row) => row[0])).size, 2);
+
+  // 'No name given' marks one of the two, and a skip stored without a cue both.
+  await show(page, 'collect');
+  await page.fill('#c-participant', 'P02');
+  await goTo(pair.first);
+  await page.click('#c-area button:has-text("No name given")');
+  assert.match(await panel(page), /1 done by P02/);
+  await page.evaluate(() => { for (const s of data.skips) delete s.cue; save(); renderCollect(); });
+  assert.match(await panel(page), /2 done by P02/);
+});
+
+browserTest('Remove takes out the entry of its own row', async (open) => {
+  const page = await open();
+  await show(page, 'manage');
+  await page.evaluate(() => { for (const section of document.querySelectorAll('details')) section.open = true; });
+  await page.fill('#m-bulk', 'ita, CAFFE, cofee, caffè, low\nita, CAFFE, coffee, caffè, high');
+  await page.click('#m-import-items');
+  await page.fill('#m-filter', 'caff');
+  await page.click('#m-items tbody tr:nth-child(2) button');
+  assert.deepEqual((await stored(page)).items.filter((i) => i.conceptId === 'CAFFE').map((i) => i.gloss), ['cofee']);
+});
+
+browserTest('Explore sorts by dominant modality and counts the participants shown', async (open) => {
+  const page = await open();
+  const rating = (word, participant, dims) => ({ id: `${word}-${participant}`, language: 'eus', conceptId: word.toUpperCase(), word, participant, dims });
+  await importFile(page, {
+    languages: [], items: [{ language: 'eus', conceptId: 'C', gloss: 'c', word: 'c', concreteness: 'low' }],
+    ratings: [rating('a', 'P1', { vision: 4 }), rating('b', 'P2', { vision: 0 }), rating('c', 'P3', { hearing: 4 }), rating('d', 'P4', { vision: 0 }), rating('e', 'P5', { smell: 2 })],
+    responses: ['constructor', 'constructor', 'dog'].map((name, i) => ({ id: `n${i}`, language: 'eus', conceptId: 'N', cue: 'n', participant: `P${i}`, name, length: 1 })),
+  });
+  await show(page, 'explore');
+  await page.selectOption('#e-language', 'eus');
+  await page.click('#e-norms th:has-text("Dominant")');
+  assert.deepEqual((await cells(page, '#e-norms')).map((row) => row[5]), ['', '', 'Hearing', 'Smell', 'Vision']);
+  assert.match(await page.textContent('#e-status'), /^5 words shown, from 5 participant/);
+  await page.selectOption('#e-concreteness', 'low');
+  assert.match(await page.textContent('#e-status'), /^1 word shown, from 1 participant/);
+  assert.deepEqual((await cells(page, '#e-cod')).map((row) => row[3]), ['0.33']);
+});
+
+browserTest('a voice that arrives late adds its button and keeps unsaved entries', async (open) => {
+  const page = await open();
+  await page.evaluate(() => { window.known = []; window.speechSynthesis.getVoices = () => window.known; renderCollect(); });
+  await startCollecting(page, 'P01');
+  assert.ok(!await page.isVisible('#c-area button:has-text("Read aloud")'));
+  await page.fill('#cr-touch', '4');
+  await page.evaluate(() => { window.known = [{ lang: 'en-GB', name: 'en' }]; window.speechSynthesis.onvoiceschanged(new Event('voiceschanged')); });
+  assert.ok(await page.isVisible('#c-area button:has-text("Read aloud")'));
+  assert.equal(await page.inputValue('#cr-touch'), '4');
+});
+
+browserTest('the Atlas page shows only the chosen language, whatever answer comes last', async (open) => {
+  const server = await startTestServer();
+  try {
+    server.repo.insertRating({ clientId: 'a', languageCode: 'jhi', conceptId: 'COFFEE', word: 'jahaiword', participantRef: null, ratings: { vision: 3 } });
+    server.repo.insertRating({ clientId: 'b', languageCode: 'tst', conceptId: 'SMOKE', word: 'testword', participantRef: null, ratings: { vision: 3 } });
+    const page = await open(server.base);
+    await page.waitForFunction(() => document.querySelector('#norms-body tr'));
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route('**/v1/norms/sensorimotor?language=jhi*', async (route) => { await held; await route.continue(); });
+    for (const code of ['tst', 'jhi', 'tst']) await page.selectOption('#language-select', code);
+    await page.waitForFunction(() => /testword/.test(document.querySelector('#norms-body').textContent));
+    const late = page.waitForResponse('**/v1/norms/sensorimotor?language=jhi*');
+    release();
+    await (await late).finished();
+    await page.waitForTimeout(100);
+    assert.deepEqual((await cells(page, 'table:has(#norms-body)')).map((row) => row[1]), ['testword']);
+    assert.match(await page.getAttribute('a[href*="sensorimotor.csv"]', 'href'), /language=tst$/);
+  } finally {
+    await server.stop();
+  }
+});
+
+browserTest('the Atlas page submits without randomUUID, as over plain HTTP', async (open) => {
+  const server = await startTestServer();
+  try {
+    const page = await open(server.base);
+    await page.evaluate(() => { Object.defineProperty(crypto, 'randomUUID', { value: undefined }); });
+    for (const [name, value] of [['languageCode', 'tst'], ['conceptId', 'COFFEE'], ['word', 'kopi'], ['token', 'test-token']]) await page.fill(`[name="${name}"]`, value);
+    await page.fill('#rating-touch', '4');
+    await page.click('#rating-form button[type="submit"]');
+    await page.waitForFunction(() => /recorded/.test(document.querySelector('#form-status').textContent), null, { timeout: 5000 });
+    assert.match(server.db.prepare('SELECT id FROM ratings').get().id, /^[0-9a-f]{32}$/);
   } finally {
     await server.stop();
   }

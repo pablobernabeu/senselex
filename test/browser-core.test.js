@@ -11,7 +11,7 @@
 // awkward cases: partial vectors, all-zero vectors and single raters. A change to
 // one of them on one side that is not mirrored on the other fails here. The core
 // keeps its name tally private, so the copy's tally is checked over case-variant
-// names against the core's rule (trim, then lower-case) restated in the last
+// names against the core's rule (trim, lower-case, compose) restated in the last
 // test, and a change to that rule in norms.js passes here unless the restatement
 // changes with it. The copy and the restatement drop a name that is empty after
 // trimming, which the core counts.
@@ -121,17 +121,19 @@ test('browser and server count naming responses the same way', () => {
     ['acrid'],
     ['a', 'b', 'c'],
     ['burnt wood', 'burnt wood', 'burnt Wood'],
+    ['caf\u00e9', 'cafe\u0301', 'CAFE\u0301', '\u0130', 'constructor', 'constructor', '__proto__'],
   ];
   for (const names of NAME_FIXTURES) {
     const label = JSON.stringify(names);
     const browserCounts = browser.tally(names);
-    // The core's tally is private to src/domain/norms.js, so its rule (trim, then
-    // lower-case) is restated here and the count objects are compared directly.
+    // The core's tally is private to src/domain/norms.js, so its rule (trim,
+    // lower-case, then Unicode's composed form) is restated here and the count
+    // objects are compared directly. Neither object has a prototype.
     // Like the browser copy, and unlike the core, the restatement drops a name
     // that is empty after trimming.
-    const serverCounts = {};
+    const serverCounts = Object.create(null);
     for (const name of names) {
-      const key = String(name).trim().toLowerCase();
+      const key = String(name).trim().toLowerCase().normalize('NFC');
       if (key) serverCounts[key] = (serverCounts[key] || 0) + 1;
     }
     assert.deepEqual(browserCounts, serverCounts, `tally differs for ${label}`);
