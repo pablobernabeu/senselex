@@ -434,7 +434,12 @@ process.stdout.write(`  unanimous zeros: panel ${zerosAtPanelSize.machine.toFixe
 // also estimates both reliabilities anew, on the resampled words that both panels
 // rated at least twelve times, as in the main analysis. The splits are drawn once.
 // Under rankOrder, the observed correlations and the reliabilities are Spearman's
-// rho, as in H1. The Spearman-Brown formula holds for ranks only roughly.
+// rho, as in H1. The Spearman-Brown formula holds for ranks only roughly. Where most
+// words tie near zero, as on taste and smell, it makes the means of many raters look
+// more reliable than they are, which exaggerates the reduction. Under byHalfSize, the
+// human reliabilities come from halves of 4, 6 and 8 raters on the same words, those
+// with at least sixteen known ratings. The larger the halves, the less the formula has
+// to project, so a figure that falls from 4 to 8 is an upper estimate.
 process.stdout.write('The reduction of the agreement gap, with reliabilities estimated anew...\n');
 const gapReduction = (() => {
   const words = sample.filter((i) => i.set === 'confirmatory').map((i) => i.word);
@@ -469,12 +474,39 @@ const gapReduction = (() => {
     }
     return { uncorrected: gap(observed), corrected: gap(corrected), reduction: gap(observed) - gap(corrected) };
   }, { resamples: RESAMPLES }).summary;
-  return { splits: SPLITS, ...reduction(pearson), rankOrder: reduction(spearman) };
+  // No bootstrap is needed here, so there is time for many more splits.
+  const HALF_SIZE_SPLITS = 300;
+  const byHalfSize = (coefficient, channel = channelFor(coefficient)) => {
+    const all = words.map((_, i) => i);
+    const observed = perChannel((d) => coefficient(channel[d].x, channel[d].y));
+    const machineReliability = perChannel((d) => {
+      const positions = channel[d].position.filter((i) => i >= 0);
+      return reliabilityOfMeans(singleRaterFrom(channel[d].halves.machine(positions), 6), channel[d].raters.machine).reliability;
+    });
+    return Object.fromEntries([4, 6, 8].map((half) => {
+      const corrected = perChannel((d) => {
+        const enough = words.map((w) => ratingsOf(w.toUpperCase(), d)).filter((r) => r.length >= 16);
+        const r1 = singleRaterFrom(splitHalfOver(enough, half, HALF_SIZE_SPLITS, SEED, coefficient)(enough.map((_, i) => i)), half);
+        return disattenuate(observed[d], machineReliability[d], reliabilityOfMeans(r1, all.map((i) => channel[d].raters.human[i])).reliability);
+      });
+      return [half, { corrected: gap(corrected), reduction: gap(observed) - gap(corrected) }];
+    }));
+  };
+  return {
+    splits: SPLITS,
+    halfSizeSplits: HALF_SIZE_SPLITS,
+    ...reduction(pearson),
+    byHalfSize: byHalfSize(pearson),
+    rankOrder: { ...reduction(spearman), byHalfSize: byHalfSize(spearman) },
+  };
 })();
 for (const [name, result] of [["Pearson's r", gapReduction], ["Spearman's rho", gapReduction.rankOrder]]) {
   for (const k of ['uncorrected', 'corrected', 'reduction']) {
     const { estimate, ci } = result[k];
     process.stdout.write(`  ${name}: ${k} ${estimate.toFixed(3)} [${ci.map((v) => v.toFixed(3)).join(', ')}]\n`);
+  }
+  for (const [half, { corrected, reduction }] of Object.entries(result.byHalfSize)) {
+    process.stdout.write(`  ${name}: halves of ${half}: corrected ${corrected.toFixed(3)}, reduction ${reduction.toFixed(3)}\n`);
   }
 }
 
