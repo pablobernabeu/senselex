@@ -63,7 +63,9 @@ export function runServeBriefly(env) {
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {
       stdout += chunk;
-      if (stdout.includes('listening on')) child.kill('SIGTERM');
+      // The warnings follow that line, and on Windows the signal ends the process
+      // at once, so it gets a moment to write them.
+      if (stdout.includes('listening on')) setTimeout(() => child.kill('SIGTERM'), 250);
     });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     child.on('error', reject);
