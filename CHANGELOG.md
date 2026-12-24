@@ -8,7 +8,24 @@ reason.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-24
+
+### Upgrading from 0.3.0
+
+- A dataset stored in a browser by 0.3.0 opens as before. A returning
+  participant on a study link without a `STUDY_ID` is asked again for words
+  rated under 0.3.0, because those ratings do not say which Atlas they went to.
+- The Atlas does not start when `PORT`, `SENSELEX_MAX_BODY_BYTES`,
+  `SENSELEX_RATE_WINDOW_MS`, `SENSELEX_RATE_MAX` or `SENSELEX_MAX_PAGE_SIZE` is
+  anything but a whole number in digits. It read `1e6` as 1 and `60s` as 60.
+- Codability can change where two participants typed the same name with
+  differently composed accents, or typed `constructor` (see 'Fixed').
+- Records made on a study link with an Atlas address have a new field, `atlas`,
+  and naming skips have `cue`.
+
 ### Fixed
+
+In the browser edition:
 
 - The study builder opens. Its language menu began on Basque, the first name in
   the alphabet, which has no word bank, and for a language without a bank the
@@ -24,8 +41,63 @@ reason.
   browser edition, the exported experiment and the jsPsych plugin. All three
   dropped a value outside 0 to 5 and stored a blank, which means 'not judged',
   and accepted values between half points. The plugin is version 2.0.2.
+- A study link counts only the answers given in its own study. A person who had
+  taken part in an earlier study in the same browser and language was told at
+  once that every item was complete, and nothing was sent.
+- Ratings waiting for the Atlas of one study are no longer sent to that of
+  another whose link is opened next.
+- The message at the end of a study link's session is updated when the last
+  ratings arrive or are refused. It kept saying that they were still being
+  submitted.
+- Two words that share a concept id, such as Hindi दिन and देना, are named apart.
+  The name given to the second replaced the first. In 0.3.0, this affected one
+  pair of the Hindi starter set and 52 of the 681 words of the Hindi bank.
+- The starter set has the same order in every browser. It depended on the
+  browser's language, most of all for Mandarin, Finnish and Korean words. The
+  times in the exports show the order in which a participant rated. A new
+  participant code starts at the first item instead of where the last person
+  stopped.
+- 'Import dataset (JSON)' checks every record first and refuses the file, saying
+  why, if one cannot be used. Such a file could leave the page unable to open
+  or put values off the scale into the norms. A browser left in that state opens
+  again.
+- Explore, the CSV downloads and both exports include what other tabs have
+  saved, and the first save after a failed one keeps it.
+- Unsaved entries are kept when the browser announces its voices late. The item
+  was drawn again and lost them.
+- 'Remove' takes out the entry of its own row when two entries share a word.
+- In Explore, sorting by dominant modality works when a word has none, and the
+  number of participants is that of the words shown.
+- The exported jsPsych experiment shows a word listed twice once. One person's
+  two ratings counted as two raters.
 - 'Read aloud' in the naming task reads a word drawn from a word bank in the
   word's own language. It read every cue with an English voice.
+
+In the Atlas and the field client:
+
+- A database that is locked, full or read-only gives an error `500` instead of
+  ending the server.
+- The CSV export reads the norms in one query. It took a time that grew with the
+  square of the number of words, about 40 seconds for 8,000 words, and the
+  server answered nothing else meanwhile.
+- A request body that is not valid UTF-8 is refused with `400`. Each of its
+  accented letters was stored as the same replacement character.
+- An oversized body sent in chunks is answered with `413`, not cut off.
+- Stopping the server closes the database, so that the database file alone holds
+  all the data. The latest could be left in the file ending in `-wal`.
+- Naming responses that differ only in how Unicode composes an accent count as
+  one name, and the name `constructor` no longer leaves the agreement of its
+  concept blank. Both hold in the browser edition too.
+- The field client no longer drops a naming response that has the same `clientId`
+  as a rating already sent. It halves a batch that the server finds too large,
+  and it replaces an empty `clientId` with a generated one.
+- `length` in a naming response may be up to 256, the most words that a name can
+  hold. The field client could queue a response that the server then refused.
+- Once other origins are allowed, every answer carries `Vary: Origin`, so that a
+  shared cache does not give one origin the answer meant for another.
+- A malformed escape in an address gives `400` instead of `500`.
+- The Atlas page shows only the norms of the language chosen, whichever answer
+  arrives last, and submits ratings when it is opened over plain HTTP.
 - The Atlas page's 'Submit rating' stores a rating once when it is pressed twice
   or again after a lost answer. Each press made a new `clientId`. Its 'Raters'
   column shows the number of records instead of '[object Object]', and its table
@@ -35,6 +107,15 @@ reason.
   word's norms. Ratings already stored are not changed.
 - Fractional or very large `limit` and `offset` values are read as whole numbers
   within bounds. They were answered with `500`.
+
+In the validation:
+
+- The scripts sort in a fixed locale. On a computer set to Czech or Lithuanian,
+  for example, the word sample came out in another order.
+- `npm run verify` reports an output that its script no longer writes, says
+  which steps were skipped and accepts a relative `SENSELEX_DATA_DIR`.
+- `validation/audit_panel_transcripts.mjs` finds a term at the start of a line.
+  `validation/README.md` says which of its results this leaves in doubt.
 - `validation/human_benchmark.mjs` keeps both copies of a response that the
   Lancaster trial-level file holds twice (227 responses to 67 words). The second
   copy overwrote the first. With the rule that the published rater counts
@@ -43,8 +124,26 @@ reason.
   Only the 26 words whose action means belong to another word still differ. No
   word of the simulated panel is concerned, so no result of the panel changes.
 
+### Added
+
+- `test/browser-sessions.test.js` runs whole rating sessions in Chromium, Firefox
+  and WebKit, in English and in Hebrew, through a lost connection and a closed
+  browser, and compares the ratings stored, exported and received with those
+  entered. `npm run sessions` writes the comparison to
+  `validation/browser-sessions-results.json`.
+- `validation/human_sensitivity.mjs` repeats Study 2 with Spearman's ρ, for the
+  derived measures, for abstract and concrete words and with each rater's own
+  level taken off, and sets the simulated panel beside groups of people.
+  `validation/criterion.mjs` adds intervals for the corrected correlations and
+  the reduction of the gap, Cohen's κ for the dominant modality and the number
+  of people the panel is worth. No figure reported before changes.
+
 ### Changed
 
+- The trial-level analyses need about 1.5 GB of memory instead of 6 GB.
+- The documentation describes the gaps in the word banks. The German bank holds
+  few nouns, the Greek bank no word in -ς, and the Russian bank stops at Zipf
+  5.38.
 - During collection, the browser edition shows the rater only the item's position
   and the number done. It also showed the concept id, which for a core word is
   its English translation, the concreteness and the frequency, which could sway
@@ -396,7 +495,8 @@ First public release, archived at https://doi.org/10.5281/zenodo.22905874. Its
 in error. Anything labelled 0.1.0 is this release, which is why the version
 after it is 0.2.0.
 
-[Unreleased]: https://github.com/pablobernabeu/senselex/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/pablobernabeu/senselex/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/pablobernabeu/senselex/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/pablobernabeu/senselex/compare/1cf6bd9...v0.3.0
 [0.2.0]: https://github.com/pablobernabeu/senselex/compare/v0.0.1...1cf6bd9
 [0.0.1]: https://github.com/pablobernabeu/senselex/releases/tag/v0.0.1

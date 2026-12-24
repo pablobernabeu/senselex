@@ -301,15 +301,21 @@ The words not rated were recorded as unknown, and they too were kept in the
 browser and in the exported dataset. The ratings are made up by a fixed rule, no
 person took part, and the browsers ran on a computer without a visible window
 (Playwright 1.64.1 on Windows). Phones, tablets and Safari itself, which shares
-its engine with WebKit, have not been tested. `npm run sessions`, with Playwright
-and its browsers installed as `../README.md` says, repeats the sessions and writes
-`browser-sessions-results.json`: the versions (`playwright`, `browsers`,
-`system`) and one entry per session, with the `words` offered, those rated
-(`wordsRated`) and recorded as unknown (`wordsUnknown`), the ratings entered
-(`valuesEntered`), the words waiting when the browser was closed (`ratedOffline`)
-and, for each of the four records, its `values` and how many were `missing`,
-`different`, `unexpected` or `repeated`. `unknownWordsKept` says whether the
-words recorded as unknown were all kept.
+its engine with WebKit, have not been tested.
+
+With Playwright and its browsers installed as `../README.md` says, `npm run
+sessions` repeats the sessions and writes `browser-sessions-results.json`. The
+file gives the versions (`playwright`, `browsers`, `system`) and one entry per
+session, with these fields:
+
+| Field | Meaning |
+|:---|:---|
+| `browser`, `language`, `direction` | the browser, the language code and the direction of its script |
+| `words`, `wordsRated`, `wordsUnknown` | the words offered, those rated and those recorded as unknown |
+| `valuesEntered` | the ratings entered, one per word and channel |
+| `ratedOffline` | the words waiting for the Atlas when the browser was closed |
+| `storedInBrowser`, `exportedDataset`, `trialLevelCsv`, `receivedByAtlas` | for each record, the ratings it holds (`values`) and how many were `missing`, `different`, `unexpected` or `repeated` |
+| `unknownWordsKept` | whether the browser and the exported dataset hold every word recorded as unknown |
 
 ## The panel itself
 

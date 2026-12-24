@@ -8,9 +8,9 @@
 #   docker buildx imagetools inspect node:24-alpine
 # Purpose: run the Atlas web service and database. The validation analyses do not
 #   run in this image. They need only Node (see validation/README.md).
-# Build:   docker build -t senselex:0.3.0 .
+# Build:   docker build -t senselex:0.3.1 .
 # Run (one line):
-#   docker run -p 8787:8787 -v senselex-data:/app/data -e SENSELEX_API_TOKENS=<comma-separated tokens> -e SENSELEX_ADMIN_TOKENS=<comma-separated admin tokens, optional> -e SENSELEX_CORS_ORIGINS=<allowed origins, optional> senselex:0.3.0
+#   docker run -p 8787:8787 -v senselex-data:/app/data -e SENSELEX_API_TOKENS=<comma-separated tokens> -e SENSELEX_ADMIN_TOKENS=<comma-separated admin tokens, optional> -e SENSELEX_CORS_ORIGINS=<allowed origins, optional> senselex:0.3.1
 # Or:      docker compose up, which reads the same variables from a .env file
 #          beside docker-compose.yml.
 # Without SENSELEX_ADMIN_TOKENS, any write token can change languages and

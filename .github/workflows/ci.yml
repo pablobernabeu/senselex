@@ -13,7 +13,7 @@
 #   parses.
 # - verify: reruns every step of the validation and compares each output with
 #   the committed file. The 1.4 GB Lancaster trial file is too large to fetch on
-#   every run, so this job skips the one step that needs it and says so. The
+#   every run, so this job skips the two steps that need it and says so. The
 #   17 MB norms file is fetched and checked against the checksum that OSF
 #   publishes. verify-trial.yaml runs the full check, trial file included, on
 #   request.
