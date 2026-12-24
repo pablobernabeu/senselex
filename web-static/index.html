@@ -147,7 +147,7 @@
         <div style="align-self:end" class="inline"><button class="ghost" id="e-download-csv" type="button">Download norms (CSV)</button><button class="ghost" id="e-download-long" type="button">Download trial-level ratings (CSV)</button></div>
       </div>
       <h3>Sensorimotor norms</h3>
-      <p class="help">For each word, the table gives the number of raters, the dominant perceptual modality, the maximum perceptual strength, the modality-exclusivity score and the mean between-rater dispersion. Download norms (CSV) gives the same norms for every rated word in the language, whatever the filters. It leaves out the dispersion and adds the mean and the number of raters on each of the eleven channels and the number of perceptual channels behind the exclusivity score. In both downloads, a cell that begins with =, +, -, @, a tab or a carriage return, such as the word -ness, starts with an apostrophe so that a spreadsheet does not run it as a formula. Dispersion is the average standard deviation across raters on the perceptual channels, so a low figure means raters agreed closely. It describes spread rather than reliability. A blank cell means the measure is undefined for that word. The maximum strength and the dominant modality need at least one rated perceptual channel, exclusivity at least two and dispersion at least two raters on one perceptual channel. There is no dominant modality when every perceptual mean is 0. Exclusivity runs from 0 to 1 however many channels were rated, but its value depends on how many there were, so it is not comparable across words rated on different numbers of channels. For a word drawn from a bank, concreteness and Zipf frequency come from the bank. The Concreteness filter keeps words in the chosen band: a word with a concreteness value is high at 3.5 or above and low at 2.5 or below on the 1 to 5 scale, and any other item keeps the band it was given when it was added (the built-in core words are all high). Any choice but All hides words with no band, which includes every bank word outside English. The Frequency filter uses Zipf bands (high at 4.7 or above, mid from 3.5 up to 4.7, low below 3.5) and likewise hides words with no frequency, such as items added by hand. Click a column heading to sort.</p>
+      <p class="help">For each word, the table gives the number of raters (a person who rated it in two studies counts twice), the dominant perceptual modality, the maximum perceptual strength, the modality-exclusivity score and the mean between-rater dispersion. Download norms (CSV) gives the same norms for every rated word in the language, whatever the filters. It leaves out the dispersion and adds the mean and the number of raters on each of the eleven channels and the number of perceptual channels behind the exclusivity score. In both downloads, a cell that begins with =, +, -, @, a tab or a carriage return, such as the word -ness, starts with an apostrophe so that a spreadsheet does not run it as a formula. Dispersion is the average standard deviation across raters on the perceptual channels, so a low figure means raters agreed closely. It describes spread rather than reliability. A blank cell means the measure is undefined for that word. The maximum strength and the dominant modality need at least one rated perceptual channel, exclusivity at least two and dispersion at least two raters on one perceptual channel. There is no dominant modality when every perceptual mean is 0. Exclusivity runs from 0 to 1 however many channels were rated, but its value depends on how many there were, so it is not comparable across words rated on different numbers of channels. For a word drawn from a bank, concreteness and Zipf frequency come from the bank. The Concreteness filter keeps words in the chosen band: a word with a concreteness value is high at 3.5 or above and low at 2.5 or below on the 1 to 5 scale, and any other item keeps the band it was given when it was added (the built-in core words are all high). Any choice but All hides words with no band, which includes every bank word outside English. The Frequency filter uses Zipf bands (high at 4.7 or above, mid from 3.5 up to 4.7, low below 3.5) and likewise hides words with no frequency, such as items added by hand. Click a column heading to sort.</p>
       <div id="e-status" role="status" aria-live="polite"></div>
       <div class="table-wrap"><table id="e-norms"><thead></thead><tbody></tbody></table></div>
       <h3>Codability from free naming</h3>
@@ -401,7 +401,8 @@
     // Releases up to 0.3.0 imported records without a check. These two would stop
     // the page or Explore from opening.
     for (const l of data.languages) if (typeof l.name!=="string") l.name=String(l.code);
-    for (const r of data.ratings) if (!r.dims) r.dims={}; }
+    for (const r of data.ratings) if (!r.dims) r.dims={};
+    for (const kind of Object.keys(RECORD_FIELDS)) codesAsText(kind,data[kind]); }
   // The page keeps the whole dataset in memory and writes it back whole, so a
   // second tab holding an older copy would erase what the first had saved. Every
   // change therefore starts with refresh(), which takes in what other tabs have
@@ -432,8 +433,9 @@
   const itemsFor = code => data.items.filter(i=>i.language===code);
   function featureOf(code,conceptId,word){ const it=data.items.find(i=>i.language===code&&i.conceptId===conceptId&&i.word===word); return it ? {band:it.concreteness||"", conc:it.concretenessValue, freq:it.frequency} : {band:"",conc:undefined,freq:undefined}; }
 
-  // No success is announced for a change that could not be saved.
-  function flash(view, text, kind="ok"){ if (view!=="manage"||(unsaved&&kind==="ok")) return; const host=$("#m-msg"); const m=el("div",{className:`msg ${kind}`,textContent:text}); host.replaceChildren(m); setTimeout(()=>{ if (host.contains(m)) host.removeChild(m); },4500); }
+  // No success is announced for a change that could not be saved. A warning stays
+  // until the next message.
+  function flash(view, text, kind="ok"){ if (view!=="manage"||(unsaved&&kind==="ok")) return; const host=$("#m-msg"); const m=el("div",{className:`msg ${kind}`,textContent:text}); host.replaceChildren(m); if (kind==="ok") setTimeout(()=>{ if (host.contains(m)) host.removeChild(m); },4500); }
 
   // ----- Study links (recruitment and hosted-Atlas integration) -----
   // A study link preconfigures the session through URL parameters, so a
@@ -476,12 +478,26 @@
   // to a new address. Without one, the address does, and a rating stored by 0.3.0
   // or earlier, which has no address, goes to the Atlas of the link.
   const due = r => !!r.pending && (r.study||"")===(STUDY.sid||"") && (!!STUDY.sid || !r.atlas || r.atlas===STUDY.atlas);
+  // Ratings that 0.3.0 left waiting have no address and go to the Atlas of the link.
+  // Without a STUDY_ID, that settles which study they are from, so what the same
+  // person did then, unknown words included, is given the address and counts as done.
+  function adoptWaiting(){
+    const people=new Set(data.ratings.filter(r=>due(r)&&!r.atlas).map(r=>r.participant));
+    if (STUDY.sid || !people.size) return;
+    for (const r of [...data.ratings,...data.responses,...data.skips]) if (!r.study && !r.atlas && people.has(r.participant)) r.atlas=STUDY.atlas;
+    save(); }
+  // Ratings made in this study before its link named an Atlas. Nobody had told the
+  // participant that they would leave the device, so they are not sent. Releases up
+  // to 0.3.0 kept no address with any rating, so theirs cannot be told apart.
+  const keptHere = () => !STUDY.sid ? [] : data.ratings.filter(r=>r.study===STUDY.sid&&!r.atlas&&!r.pending&&r.source==="browser"&&r.participant===$("#c-participant").value.trim()&&!/^0\.([0-2]\.|3\.0$)/.test(r.appVersion||"0.0."));
   let syncing=false, syncTimer=null;
   async function flushSync(){
     if (!STUDY.atlas || syncing) return;
+    refresh();
     const pending = data.ratings.filter(due).slice(0,200);
     if (!pending.length){ renderStudyNote(); return; }
     syncing=true; renderStudyNote();
+    let accepted=false;
     try {
       const records = pending.map(r=>({kind:"rating",clientId:r.id,languageCode:r.language,conceptId:r.conceptId,word:r.word,participantRef:r.participant||null,ratings:r.dims}));
       const headers = {"Content-Type":"application/json"};
@@ -490,7 +506,8 @@
       // The dataset may have been read again during the request, so the records
       // sent are found by id.
       refresh(); const ids=new Set(pending.map(r=>r.id)), sent=data.ratings.filter(r=>ids.has(r.id));
-      if (res.ok){ for (const r of sent){ delete r.pending; delete r.rejected; } STUDY.authFailed=false; save(); }
+      accepted=res.ok;
+      if (accepted){ for (const r of sent){ delete r.pending; delete r.rejected; } STUDY.authFailed=false; save(); }
       else if (res.status===401){ STUDY.authFailed=true; }
       else if (res.status>=400 && res.status<500 && res.status!==429){
         // A rejected batch is flagged but stays pending, so the interface never
@@ -503,7 +520,8 @@
     } catch {}
     syncing=false; renderStudyNote();
     clearTimeout(syncTimer);
-    if (data.ratings.some(due)) syncTimer=setTimeout(flushSync, 15000);
+    // What was saved during the request goes at once. After a failure, the page waits.
+    if (data.ratings.some(due)) syncTimer=setTimeout(flushSync, accepted ? 0 : 15000);
   }
   function renderStudyNote(){
     const host=$("#c-study"); if (!host) return;
@@ -534,6 +552,8 @@
     if (STUDY.authFailed && waiting.length) return ` ${waiting.length} rating(s) could not be submitted, because the study token was not accepted, and are stored on this device. Your work is not lost; please tell the study contact.`;
     if (rejected) return ` ${rejected} rating(s) could not be submitted and are stored on this device. Your work is not lost; please tell the study contact.`;
     if (waiting.length) return ` ${waiting.length} rating(s) are still being submitted; please keep this page open a moment.`;
+    const kept=keptHere().length;
+    if (kept) return ` ${kept} rating(s) made before this link submitted ratings are stored on this device only; please tell the study contact.`;
     return " All ratings have been submitted.";
   }
   function completionPanel(total, unknown){
@@ -583,19 +603,28 @@
   // included, can finish, but it is kept apart from the ratings and never enters
   // the norms. Rating or naming the item later replaces the skip.
   const skippedSet = (task,code,p) => doneSet(mine(data.skips.filter(s=>s.task===task),code,p),task,code);
-  function recordSkip(task,code,p,item,answered){
+  function recordSkip(task,code,p,item){
     refresh();
-    if (answered || skippedSet(task,code,p).has(skipKey(task,item))) return;
+    if ([answeredSetOf,skippedSet].some(set=>set(task,code,p).has(skipKey(task,item)))) return;
     const rec={id:uuid(),task,language:code,conceptId:item.conceptId,participant:p,source:"browser",ts:Date.now()};
     if (task==="rating") rec.word=item.word; else rec.cue=item.gloss;
     data.skips.push(stamp(rec)); save(); }
-  const clearSkip = (task,code,p,item) => { data.skips=data.skips.filter(s=>!(s.task===task&&s.language===code&&s.participant===p&&inStudy(s)&&isFor(task,s,item))); };
+  const clearSkip = (task,code,p,item) => { data.skips=data.skips.filter(s=>!(s.task===task&&s.language===code&&s.participant===p&&(inStudy(s)||(!STUDY.sid&&!s.study&&!s.atlas))&&isFor(task,s,item))); };
   // As in the app, an answer supersedes a skip of the same item by the same
-  // participant in the same study, wherever the two records came from.
+  // participant in the same study, wherever the two records came from. A naming
+  // record without a cue stands for every item with its concept id, and a skip with
+  // neither study nor address, as 0.3.0 stored them, for every link without a
+  // STUDY_ID.
   function dropAnsweredSkips(){
-    const key=(task,r)=>JSON.stringify([task,r.language,r.participant,skipKey(task,r),r.study,r.atlas]);
-    const answered=new Set([...data.ratings.map(r=>key("rating",r)), ...data.responses.map(r=>key("naming",r))]);
-    data.skips=data.skips.filter(s=>!answered.has(key(s.task,s))); }
+    const key=(task,r,label,atlas=r.atlas)=>JSON.stringify([task,r.language,r.participant,r.conceptId,label,r.study||"",r.study?"":atlas||""]);
+    const everywhere=(task,r,label)=>[key(task,r,label),key(task,r,label,"")];
+    const answered=new Set([...data.ratings.flatMap(r=>everywhere("rating",r,r.word)), ...data.responses.flatMap(r=>[...everywhere("naming",r,r.cue??null),...everywhere("naming",r,true)])]);
+    data.skips=data.skips.filter(s=>!(s.task==="rating" ? [key("rating",s,s.word)] : s.cue==null ? [key("naming",s,true)] : [key("naming",s,s.cue),key("naming",s,null)]).some(k=>answered.has(k))); }
+
+  // The next item draws this button in the same place, so a double press would mark
+  // a word that nobody has read. A press within half a second of the last is ignored.
+  let lastUnknown=-Infinity;
+  function pressedTwice(){ const before=lastUnknown; lastUnknown=performance.now(); return lastUnknown-before<500; }
 
   function renderCollect(){
     fillLangSelect($("#c-language")); collectHelp(); renderStudyNote();
@@ -644,7 +673,7 @@
     // Moving on records nothing. Only this button records the item as unknown, and
     // it is offered only while the item is neither answered nor already recorded.
     if (!answeredSet.has(skipKey(task,item)) && !skipped.has(skipKey(task,item)))
-      controls.append(el("button",{className:"ghost",type:"button",textContent: task==="rating" ? "Don't know this word" : "No name given",onclick:()=>{ recordSkip(task,code,participant,item,false); collectIndex=(collectIndex+1)%items.length; renderCollect(); }}));
+      controls.append(el("button",{className:"ghost",type:"button",textContent: task==="rating" ? "Don't know this word" : "No name given",onclick:()=>{ if (pressedTwice()) return; recordSkip(task,code,participant,item); collectIndex=(collectIndex+1)%items.length; renderCollect(); }}));
     else if (skipped.has(skipKey(task,item)) && !answeredSet.has(skipKey(task,item)))
       controls.append(el("span",{className:"gloss",textContent:"recorded as unknown"}));
     area.append(controls);
@@ -717,11 +746,15 @@
       tr.append(el("td",{textContent:r.conceptId}), w, el("td",{},[conc]), el("td",{textContent:typeof r.freq==="number"?r.freq.toFixed(2):""}),
         el("td",{textContent:r.n}), el("td",{textContent:LABELS[r.dominant]||""}), el("td",{textContent:show(r.maxStrength)}), el("td",{textContent:show(r.exclusivity)}), el("td",{textContent:show(r.spread)})); return tr; }));
 
-    // Grouped by cue as well as concept id, and the cue is shown where two share an id.
-    const cg=new Map(); for (const r of data.responses){ if (r.language!==code) continue; const key=skipKey("naming",r); if (!cg.has(key)) cg.set(key,[]); cg.get(key).push(r); }
-    const cues=[...cg.values()].map(rs=>rs[0]), shared=id=>cues.filter(r=>r.conceptId===id).length>1;
+    // Grouped by cue as well as concept id, and the cue is shown where two share an
+    // id. A response without a cue goes with the only cue known for its id, if there
+    // is just one.
+    const named=data.responses.filter(r=>r.language===code&&String(r.name??"").trim());
+    const cuesOf=id=>[...new Set(named.filter(r=>r.conceptId===id&&r.cue!=null).map(r=>r.cue))];
+    const onlyCue=new Map([...new Set(named.map(r=>r.conceptId))].map(id=>{ const cues=cuesOf(id); return [id, cues.length===1 ? cues[0] : null]; }));
+    const cg=new Map(); for (const r of named){ const key=JSON.stringify([r.conceptId,r.cue??onlyCue.get(r.conceptId)]); if (!cg.has(key)) cg.set(key,[]); cg.get(key).push(r); }
     const cbody=$("#e-cod tbody");
-    const crows=[...cg.values()].map(rs=>{ const counts=tally(rs.map(r=>r.name)), {conceptId,cue}=rs[0]; return {concept:shared(conceptId)?`${conceptId} (${cue})`:conceptId,n:rs.length,distinct:Object.keys(counts).length,agreement:agreement(counts),len:mean(rs.map(r=>r.length||0))}; });
+    const crows=[...cg].map(([key,rs])=>{ const counts=tally(rs.map(r=>r.name)), [conceptId,cue]=JSON.parse(key); return {concept:onlyCue.get(conceptId)===null&&cue!==null?`${conceptId} (${cue})`:conceptId,n:rs.length,distinct:Object.keys(counts).length,agreement:agreement(counts),len:mean(rs.map(r=>r.length||0))}; });
     cbody.replaceChildren(...(crows.length ? crows.map(c=>el("tr",{},[el("td",{textContent:c.concept}),el("td",{textContent:c.n}),el("td",{textContent:c.distinct}),el("td",{textContent:show(c.agreement)}),el("td",{textContent:c.len.toFixed(2)})])) : [el("tr",{},[el("td",{colSpan:5,className:"empty",textContent:"No naming responses yet for this language."})])]));
   }
   // A copy of csvCell in src/server/export.js, which test/browser-export.test.js
@@ -742,10 +775,10 @@
   // dimension, for archiving and independent reanalysis alongside the norms.
   function downloadLongCsv(){ refresh();
     const code=$("#e-language").value;
-    const lines=[["participant","language","concept_id","word","dimension","rating","study","session","timestamp","app_version"].join(",")];
+    const lines=[["participant","language","concept_id","word","dimension","rating","study","session","timestamp","app_version","atlas"].join(",")];
     for (const r of data.ratings){ if (r.language!==code) continue;
       for (const d of ALL){ const v=r.dims[d]; if (typeof v!=="number") continue;
-        lines.push([r.participant,r.language,r.conceptId,r.word,d,v,r.study||"",r.session||"",r.ts?new Date(r.ts).toISOString():"",r.appVersion||""].map(csvq).join(",")); } }
+        lines.push([r.participant,r.language,r.conceptId,r.word,d,v,r.study||"",r.session||"",r.ts?new Date(r.ts).toISOString():"",r.appVersion||"",r.atlas||""].map(csvq).join(",")); } }
     downloadBlob(lines.join("\n")+"\n","text/csv",`senselex-ratings-long-${code}.csv`);
   }
   function downloadBlob(text,type,name){ const b=new Blob([text],{type}); const a=el("a",{href:URL.createObjectURL(b),download:name}); document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(a.href); }
@@ -805,6 +838,8 @@
 '    data: { concept_id:{type:"STRING"}, word:{type:"STRING"}, dims:{type:"OBJECT"}, dont_know:{type:"BOOL"}, rt:{type:"INT"} } };',
 '  function P(jsPsych){ this.jsPsych = jsPsych; }',
 '  P.info = info;',
+'  // The next word draws this button in the same place, so the second of two quick presses is ignored.',
+'  var lastUnknown = -Infinity;',
 '  P.prototype.trial = function(el, trial){',
 '    var t0 = performance.now(), jsPsych = this.jsPsych;',
 '    var h = "<div class=\\"sx-word\\" dir=\\""+esc(trial.direction)+"\\">"+esc(trial.word)+"</div>";',
@@ -824,6 +859,8 @@
 '      jsPsych.finishTrial({ concept_id: trial.concept_id, word: trial.word, dims: dims, dont_know: false, rt: Math.round(performance.now()-t0) });',
 '    });',
 '    document.getElementById("sx-dk").addEventListener("click", function(){',
+'      var before = lastUnknown; lastUnknown = performance.now();',
+'      if (lastUnknown - before < 500) return;',
 '      el.innerHTML = "";',
 '      jsPsych.finishTrial({ concept_id: trial.concept_id, word: trial.word, dims: {}, dont_know: true, rt: Math.round(performance.now()-t0) });',
 '    });',
@@ -948,33 +985,37 @@
     data.languages.push({code,name,script,direction,family:"added"}); save(); $("#m-newcode").value=$("#m-newname").value=$("#m-newscript").value=""; renderManage(); refreshSelectors(); flash("manage","Language added.","ok"); }
 
   function exportData(){ refresh(); downloadBlob(JSON.stringify({...data, exportedWith:"SenseLex "+APP_VERSION},null,2),"application/json",`senselex-dataset-${new Date().toISOString().slice(0,10)}.json`); }
-  // What each kind of record needs for the page to work with it. A file with a
-  // record that lacks any of it is refused whole, before anything is stored.
+  // What each kind of record needs for the page to work with it. A record that
+  // lacks any of it is left out, and the message says so. Refusing the whole file
+  // would lock up the backup of a browser in which an earlier release had stored
+  // one such record. A code given as a number is turned into text.
   const RECORD_FIELDS = { languages:["code","name"], items:["language","conceptId","gloss","word"], ratings:["id","language","conceptId","word","participant"],
     responses:["id","language","conceptId","participant","name"], skips:["id","task","language","conceptId","participant"] };
-  function checkDataset(inc){
+  function codesAsText(kind,records){ for (const r of records) if (r) for (const f of RECORD_FIELDS[kind]) if (typeof r[f]==="number") r[f]=String(r[f]); }
+  function soundRecords(inc){
     if (!inc||!Array.isArray(inc.languages)) throw new Error("it has no list of languages");
+    const sound={}, faults=[];
     for (const [kind,fields] of Object.entries(RECORD_FIELDS)){
-      if (inc[kind]===undefined) continue;
-      if (!Array.isArray(inc[kind])) throw new Error(`its ${kind} are not a list`);
-      inc[kind].forEach((r,i)=>{ const at=`number ${i+1} of its ${kind}`;
-        const lacking=fields.find(f=>!r||typeof r[f]!=="string"||!r[f].trim());
-        if (lacking) throw new Error(`${at} has no ${lacking}`);
-        if (kind!=="ratings") return;
-        if (!r.dims||typeof r.dims!=="object") throw new Error(`${at} has no dims`);
-        const wrong=ALL.find(d=>{ const v=r.dims[d]; return v!==undefined&&v!==null&&!(typeof v==="number"&&v>=0&&v<=5); });
-        if (wrong) throw new Error(`${at} has a ${wrong} value that is not a number from 0 to 5`); }); }
+      const records=inc[kind]??[];
+      if (!Array.isArray(records)) throw new Error(`its ${kind} are not a list`);
+      codesAsText(kind,records);
+      sound[kind]=records.filter((r,i)=>{
+        const lacking=fields.find(f=>!r||typeof r[f]!=="string"||!r[f].trim()) ?? (kind==="ratings"&&(!r.dims||typeof r.dims!=="object") ? "dims" : undefined);
+        const wrong=lacking||kind!=="ratings" ? undefined : ALL.find(d=>{ const v=r.dims[d]; return v!==undefined&&v!==null&&!(typeof v==="number"&&v>=0&&v<=5); });
+        if (lacking||wrong) faults.push(`number ${i+1} of its ${kind} has ${lacking ? "no "+lacking : `a ${wrong} value that is not a number from 0 to 5`}`);
+        return !lacking&&!wrong; }); }
+    return {sound,faults};
   }
   function importData(file){ const reader=new FileReader();
-    reader.onload=()=>{ try { const inc=JSON.parse(reader.result); checkDataset(inc);
+    reader.onload=()=>{ try { const {sound,faults}=soundRecords(JSON.parse(reader.result));
       refresh();
-      const seenL=new Set(data.languages.map(l=>l.code)); for (const l of inc.languages||[]) if (!seenL.has(l.code)) data.languages.push(l);
-      const ik=i=>i.language+"|"+i.conceptId+"|"+i.word; const seenI=new Set(data.items.map(ik)); for (const i of inc.items||[]) if (!seenI.has(ik(i))) data.items.push(i);
-      const seenR=new Set(data.ratings.map(r=>r.id)); for (const r of inc.ratings||[]) if (!seenR.has(r.id)) data.ratings.push(r);
-      const seenN=new Set(data.responses.map(r=>r.id)); for (const r of inc.responses||[]) if (!seenN.has(r.id)) data.responses.push(r);
-      const seenS=new Set(data.skips.map(s=>s.id)); for (const s of inc.skips||[]) if (!seenS.has(s.id)) data.skips.push(s);
+      const keyOf={ languages:l=>l.code, items:i=>i.language+"|"+i.conceptId+"|"+i.word };
+      for (const [kind,records] of Object.entries(sound)){ const key=keyOf[kind]||(r=>r.id), seen=new Set(data[kind].map(key));
+        for (const r of records) if (!seen.has(key(r))){ seen.add(key(r)); data[kind].push(r); } }
       dropAnsweredSkips();
-      save(); refreshSelectors(); renderManage(); flash("manage","Dataset imported and merged.","ok");
+      save(); refreshSelectors(); renderManage();
+      if (faults.length) flash("manage",`Dataset imported and merged, without ${faults.length} record(s) that the page cannot use: ${faults[0]}${faults.length>1 ? `, and ${faults.length-1} more` : ""}.`,"warn");
+      else flash("manage","Dataset imported and merged.","ok");
     } catch (error) { flash("manage",`That file could not be read as a SenseLex dataset, and nothing was imported: ${error instanceof SyntaxError ? "it is not valid JSON" : error.message}.`,"warn"); } };
     reader.readAsText(file); }
   function loadSample(){
@@ -1012,7 +1053,7 @@
   if (STUDY.lang && data.languages.some(l=>l.code===STUDY.lang)) $("#c-language").value=STUDY.lang;
   if (STUDY.task==="rating"||STUDY.task==="naming") $("#c-task").value=STUDY.task;
   if (STUDY.pid && ID_RE.test(STUDY.pid)){ const p=$("#c-participant"); p.value=STUDY.pid; p.readOnly=true; }
-  if (STUDY.atlas) flushSync();
+  if (STUDY.atlas){ adoptWaiting(); flushSync(); }
   window.addEventListener("online",()=>{ if (STUDY.atlas) flushSync(); });
   document.querySelectorAll("#tabs button").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
   $("#c-language").addEventListener("change",()=>{ collectIndex=0; renderCollect(); });

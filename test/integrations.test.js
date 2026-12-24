@@ -136,6 +136,21 @@ test('the dont-know button ends the trial with no ratings', () => {
   assert.equal(finished[0].dont_know, true);
 });
 
+test('the second of two quick presses on the dont-know button is ignored', () => {
+  const Plugin = loadPlugin();
+  const finished = [];
+  const plugin = new Plugin({ finishTrial: (data) => finished.push(data) });
+  for (const word of ['one', 'two']) {
+    const display = fakeDisplay({});
+    plugin.trial(display, {
+      word, concept_id: word.toUpperCase(), language: 'eng', direction: 'ltr',
+      dimensions: [...ALL_DIMENSIONS], preamble: '', button_label: 'Save', dont_know_label: "Don't know",
+    });
+    display.node('#sx-dk').click();
+  }
+  assert.deepEqual(finished.map((data) => data.word), ['one']);
+});
+
 test('saving with no rating asks for one and does not end the trial', () => {
   const { display, finished } = runTrial({});
   display.node('#sx-save').click();

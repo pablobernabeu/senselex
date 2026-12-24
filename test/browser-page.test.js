@@ -89,6 +89,8 @@ const rate = async (page, times, value = '3') => {
   for (let i = 0; i < times; i += 1) { await page.fill('#cr-touch', value); await save(page); }
 };
 const panel = (page) => page.textContent('#c-area');
+// Releases up to 0.3.0 stored no address with a rating.
+const dropAddresses = (page) => page.evaluate(() => { const key = 'senselex.dataset.v5'; const d = JSON.parse(localStorage.getItem(key)); for (const r of [...d.ratings, ...d.skips]) delete r.atlas; localStorage.setItem(key, JSON.stringify(d)); });
 
 // A concept with a single naming response has no agreement figure, because
 // agreement needs two responses to compare. Explore must show that cell blank,
@@ -275,6 +277,11 @@ browserTest('a second study in the same browser starts afresh and reaches its ow
       assert.deepEqual((await stored(one)).ratings.map((r) => r.dims.touch), [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]);
       await one.goto(studyLink(servers[0], { study: first }));
       assert.match(await panel(one), /Every item is complete for this session \(6 of 6\)/);
+      // The address tells the two apart in the trial-level file.
+      await show(one, 'explore');
+      await one.selectOption('#e-language', 'eus');
+      const addresses = (await download(one, '#e-download-long')).trim().split('\n').map((line) => line.split(',').at(-1));
+      assert.deepEqual(addresses, ['atlas', ...Array(6).fill(servers[0].base), ...Array(6).fill(servers[1].base)]);
     } finally {
       for (const server of servers) await server.stop();
     }
@@ -292,7 +299,7 @@ browserTest('ratings that wait for one Atlas are not sent to another', async (op
     await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
     assert.deepEqual(servers.map((s) => s.held()), [0, 1]);
     // A rating left waiting by 0.3.0 has no address.
-    await page.evaluate(() => { const key = 'senselex.dataset.v5'; const d = JSON.parse(localStorage.getItem(key)); for (const r of d.ratings) delete r.atlas; localStorage.setItem(key, JSON.stringify(d)); });
+    await dropAddresses(page);
     await page.goto(studyLink(servers[0], { study: 'A' }));
     await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
     assert.deepEqual(servers.map((s) => s.held()), [3, 1]);
@@ -332,7 +339,125 @@ browserTest('the completion panel follows the submission to its end', async (ope
   }
 });
 
-browserTest('a file with an unusable record is refused whole', async (open) => {
+browserTest('ratings that 0.3.0 left waiting count as done once they are sent', async (open) => {
+  const server = await basqueAtlas();
+  try {
+    const page = await open(studyLink(server, { token: 'wrong' }));
+    await page.click('#c-area button:has-text("Don\'t know")');
+    await rate(page, 5);
+    await page.waitForFunction(() => /token was not accepted/.test(document.querySelector('#c-study').textContent));
+    await dropAddresses(page);
+    await page.goto(studyLink(server));
+    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
+    assert.match(await panel(page), /Every item is complete for this session \(6 of 6\)/);
+    assert.equal(server.held(), 5);
+  } finally {
+    await server.stop();
+  }
+});
+
+browserTest('ratings made before the link of their study named an Atlas are reported as kept', async (open) => {
+  const server = await basqueAtlas();
+  try {
+    const page = await open(`${PAGE}?lang=eus&task=rating&cc=CODE&PROLIFIC_PID=P9&STUDY_ID=S`);
+    assert.match(await page.textContent('#c-study'), /Data stay on this device/);
+    await rate(page, 4);
+    await page.goto(studyLink(server, { study: 'S' }));
+    for (let i = 0; i < 4; i += 1) await page.click('#c-area button:has-text("Next")');
+    await rate(page, 2);
+    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
+    assert.equal(server.held(), 2);
+    assert.match(await panel(page), /4 rating\(s\) made before this link submitted ratings are stored on this device only/);
+  } finally {
+    await server.stop();
+  }
+});
+
+browserTest('a rating saved during a submission is sent as soon as that ends', async (open) => {
+  const server = await basqueAtlas();
+  try {
+    const page = await open(studyLink(server));
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    let requests = 0;
+    await page.route('**/v1/sync', async (route) => { requests += 1; if (requests === 1) await held; await route.continue(); });
+    await rate(page, 6);
+    release();
+    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent), null, { timeout: 8000 });
+    assert.equal(server.held(), 6);
+  } finally {
+    await server.stop();
+  }
+});
+
+browserTest('a tab sends the corrected value of a rating that waits', async (open) => {
+  const server = await basqueAtlas();
+  try {
+    const link = studyLink(server, { study: 'S' });
+    const first = await open(link);
+    await first.context().route('**/v1/sync', (route) => route.abort());
+    await rate(first, 1, '1');
+    const second = await open(link);
+    await first.click('#c-area button:has-text("Previous")');
+    await rate(first, 1, '5');
+    await first.context().unroute('**/v1/sync');
+    await second.waitForFunction(() => !syncing);
+    await second.evaluate(() => flushSync());
+    assert.deepEqual(server.db.prepare('SELECT touch FROM ratings').all().map((r) => r.touch), [5]);
+  } finally {
+    await server.stop();
+  }
+});
+
+browserTest('a double press marks one word as unknown', async (open) => {
+  const page = await open();
+  for (const [task, label] of [['rating', "Don't know this word"], ['naming', 'No name given']]) {
+    await startCollecting(page, 'P01', { language: 'eus', task });
+    const button = page.locator(`#c-area button:has-text("${label}")`);
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    const press = async () => { await page.mouse.click(box.x + 10, box.y + 10); return (await stored(page)).skips.filter((s) => s.task === task).length; };
+    assert.deepEqual([await press(), await press()], [1, 1], task);
+    await page.waitForTimeout(600);
+    assert.equal(await press(), 2, task);
+    await page.waitForTimeout(600);
+  }
+});
+
+browserTest('no item is both answered and unknown', async (open) => {
+  // In a tab that still shows the item without the answer given in another.
+  const [first, second] = [await open(), await open()];
+  for (const page of [first, second]) await startCollecting(page, 'P01', { language: 'eus' });
+  await rate(first, 1);
+  await second.click('#c-area button:has-text("Don\'t know")');
+  assert.equal((await stored(first)).skips.length, 0);
+
+  // In imported files: a skip without a cue, and records of one study of which
+  // only one has an address.
+  const at = { language: 'eus', conceptId: 'WATER', participant: 'P2' };
+  await importFile(first, {
+    languages: [], ratings: [{ ...at, id: 'r', word: 'ur', dims: { touch: 1 }, study: 'S', atlas: 'https://atlas.example' }, { ...at, id: 'q', participant: 'P3', word: 'ur', dims: { touch: 1 }, atlas: 'https://atlas.example' }],
+    responses: [{ ...at, id: 'n', cue: 'water', name: 'ura' }],
+    skips: [{ ...at, id: 's1', task: 'naming' }, { ...at, id: 's5', participant: 'P3', task: 'rating', word: 'ur' }, { ...at, id: 's2', task: 'rating', word: 'ur', study: 'S' }, { ...at, id: 's3', task: 'rating', word: 'ur', study: 'T' }, { ...at, id: 's4', task: 'naming', cue: 'wet' }],
+  });
+  assert.deepEqual((await stored(first)).skips.map((s) => s.id), ['s3', 's4']);
+});
+
+browserTest('a response without a cue counts with the only cue of its concept', async (open) => {
+  const page = await open();
+  const name = (id, conceptId, given, cue) => ({ id, language: 'eus', conceptId, participant: id, name: given, length: 1, ...(cue && { cue }) });
+  await importFile(page, { languages: [], responses: [
+    name('a', 'WATER', 'a', 'water'), name('b', 'WATER', 'a', 'water'), name('c', 'WATER', 'b'), name('d', 'WATER', 'a'),
+    name('e', 'DAY', 'e', 'day'), name('f', 'DAY', 'f', 'give'), name('g', 'DAY', 'g'), name('h', 'SKY', 'h'),
+  ] });
+  await show(page, 'explore');
+  await page.selectOption('#e-language', 'eus');
+  assert.deepEqual((await cells(page, '#e-cod')).map((row) => row.slice(0, 4)), [
+    ['WATER', '4', '2', '0.50'], ['DAY (day)', '1', '1', ''], ['DAY (give)', '1', '1', ''], ['DAY', '1', '1', ''], ['SKY', '1', '1', ''],
+  ]);
+});
+
+browserTest('an unusable record is left out of an import and reported', async (open) => {
   const page = await open();
   await startCollecting(page, 'P01');
   await rate(page, 1);
@@ -341,10 +466,9 @@ browserTest('a file with an unusable record is refused whole', async (open) => {
   const file = (changes) => ({ languages: [{ code: 'eng', name: 'English' }], items: [], ratings: [good], responses: [], skips: [], ...changes });
   const without = (field) => { const { [field]: gone, ...rest } = good; return rest; };
   for (const [dataset, reason] of [
-    [file({ languages: [{ code: 'eng', name: 'English' }, { code: 'nld' }] }), /number 2 of its languages has no name/],
-    [file({ ratings: [good, without('dims')] }), /number 2 of its ratings has no dims/],
-    [file({ ratings: [without('id')] }), /number 1 of its ratings has no id/],
-    [file({ ratings: [{ ...good, dims: { vision: 50 } }] }), /vision value that is not a number from 0 to 5/],
+    [file({ languages: [{ code: 'eng', name: 'English' }, { code: 'nld' }], ratings: [] }), /without 1 record\(s\) .* number 2 of its languages has no name\./],
+    [file({ ratings: [without('dims'), without('id'), null] }), /without 3 record\(s\) .* number 1 of its ratings has no dims, and 2 more\./],
+    [file({ ratings: [{ ...good, dims: { vision: 50 } }] }), /number 1 of its ratings has a vision value that is not a number from 0 to 5/],
     [file({ responses: { 0: {} } }), /its responses are not a list/],
     [{ items: [] }, /no list of languages/],
     ['{', /not valid JSON/],
@@ -352,8 +476,14 @@ browserTest('a file with an unusable record is refused whole', async (open) => {
     assert.match(await importFile(page, dataset), reason);
     assert.deepEqual(await stored(page), before);
   }
-  assert.match(await importFile(page, file()), /imported and merged/);
-  assert.equal((await stored(page)).ratings.length, 2);
+  // The sound records come in, once each, and a numeric code becomes text.
+  assert.match(await importFile(page, file({ ratings: [without('word'), good, good, { ...good, id: 'x2', participant: 12 }] })), /without 1 record/);
+  assert.deepEqual((await stored(page)).ratings.slice(1).map((r) => [r.id, r.participant]), [['x1', 'P9'], ['x2', '12']]);
+  // A numeric id that an earlier release stored is the same id as text.
+  await page.evaluate(() => { const key = 'senselex.dataset.v5'; const d = JSON.parse(localStorage.getItem(key)); d.ratings.push({ ...d.ratings[1], id: 77 }); localStorage.setItem(key, JSON.stringify(d)); });
+  await page.reload();
+  await importFile(page, file({ ratings: [{ ...good, id: 77 }] }));
+  assert.equal((await stored(page)).ratings.filter((r) => String(r.id) === '77').length, 1);
   // The page's own export comes back unchanged.
   const exported = JSON.parse(await download(page, '#d-export'));
   const other = await open(PAGE, {});

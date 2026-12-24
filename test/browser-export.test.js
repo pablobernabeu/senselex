@@ -165,6 +165,9 @@ test('the jsPsych export shows words and language names as text', () => {
   const second = { innerHTML: '' };
   new Plugin(jsPsych).trial(second, trials[1]);
   assert.ok(second.innerHTML.includes('>AT&amp;T</div>'));
+  // The second of two quick presses, on a word that has only just appeared.
+  browser.document.getElementById('sx-dk').click();
+  assert.equal(finished.length, 1);
 });
 
 test("the jsPsych export writes the participant's CSV as the Atlas does", () => {

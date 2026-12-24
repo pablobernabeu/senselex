@@ -108,6 +108,10 @@ var jsPsychSenselexRating = (function (jspsych) {
   }
   SenselexRatingPlugin.info = info;
 
+  // The next word draws the don't-know button in the same place, so the second of
+  // two quick presses would mark a word that nobody has read. It is ignored.
+  var lastUnknown = -Infinity;
+
   SenselexRatingPlugin.prototype.trial = function (display_element, trial) {
     var jsPsych = this.jsPsych;
     var t0 = performance.now();
@@ -156,6 +160,9 @@ var jsPsychSenselexRating = (function (jspsych) {
       finish(values, false);
     });
     display_element.querySelector('#sx-dk').addEventListener('click', function () {
+      var before = lastUnknown;
+      lastUnknown = performance.now();
+      if (lastUnknown - before < 500) return;
       finish({}, true);
     });
 
