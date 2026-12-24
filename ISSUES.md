@@ -67,6 +67,13 @@ to answer, so a participant who returns has to press 'Next' through the items
 already done. Deferred: whether to skip them, which also hides them from a
 participant who returns to check an answer, is a matter of design.
 
+A crash can still lose an import or a word or language just added, and one soon
+after 'Reset everything' can bring back what the reset removed, because the browser
+writes local storage to disk with a delay and the journal holds only the answers
+given on the page. The remedies are to import or add again and to reset again.
+Deferred: keeping the whole dataset in IndexedDB would settle both, but it changes
+how every part of the page reads its data.
+
 The instructions, channel labels and buttons are in English only. Deferred:
 translations need validated wording in each language.
 

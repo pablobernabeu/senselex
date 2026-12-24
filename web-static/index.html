@@ -420,7 +420,7 @@
     dropAnsweredSkips(); }
   function save(){ if (unsaved) takeInOthers();
     try { localStorage.setItem(KEY, JSON.stringify(data)); unsaved=false; } catch { unsaved=true; }
-    $("#save-warning").replaceChildren(...(unsaved ? [el("div",{className:"msg warn",textContent:"The latest changes could not be saved: this browser's storage is full or closed to this page. They are lost if the page is closed. Under Build & manage, choose Export dataset (JSON) now."})] : []));
+    $("#save-warning").replaceChildren(...(unsaved ? [el("div",{className:"msg warn",textContent:"The latest changes could not be saved: this browser's storage is full or closed to this page. They may be lost if the page is closed. Under Build & manage, choose Export dataset (JSON) now."})] : []));
     renderStatus(); }
 
   // A browser writes local storage to disk when it sees fit. Chromium can wait a
@@ -429,27 +429,36 @@
   // next opening puts back what is missing. Where a browser denies the page
   // IndexedDB, only this safeguard is lost.
   const journal = new Promise(done=>{ try { const opening=indexedDB.open("senselex.journal",1);
-    opening.onupgradeneeded=()=>opening.result.createObjectStore("answers",{keyPath:"id"});
+    opening.onupgradeneeded=()=>opening.result.createObjectStore("answers",{keyPath:["kind","id"]});
     opening.onsuccess=()=>done(opening.result); opening.onerror=()=>done(null); } catch { done(null); } });
   const inJournal = work => journal.then(db=>new Promise(done=>{ if (!db) return done(); try {
     const tx=db.transaction("answers","readwrite",{durability:"strict"}), request=work(tx.objectStore("answers"));
     tx.oncomplete=()=>done(request&&request.result); tx.onabort=()=>done(); } catch { done(); } }));
-  function remember(kind,rec){ const entry={id:rec.id,kind,rec:{...rec}}; inJournal(store=>store.put(entry)); }
+  function remember(kind,rec){ const entry={kind,id:rec.id,at:Date.now(),rec:{...rec}}; inJournal(store=>store.put(entry)); }
+  function forget(kind,records){ const ids=records.map(r=>r.id); if (ids.length) inJournal(store=>{ for (const id of ids) store.delete([kind,id]); }); }
+  // One person's answer to one item in one study is one record, whatever its id.
+  // Local storage can hold it under an older id, from before a reset that never
+  // reached the disk, and nobody may count twice.
+  const sameItem=(a,b)=>["language","participant","conceptId","source","task","word","cue"].every(k=>(a[k]??null)===(b[k]??null)) && (a.study||"")===(b.study||"") && (a.atlas||"")===(b.atlas||"");
   async function recover(){
-    const entries=await inJournal(store=>store.getAll())||[], back=[], spent=[];
+    const entries=await inJournal(store=>store.getAll())||[], back=new Map(), spent=[];
     entries.sort((a,b)=>a.rec.ts-b.rec.ts);
     refresh();
-    for (const {id,kind,rec} of entries){ const at=data[kind].findIndex(r=>r.id===id);
-      if (at<0) data[kind].push(rec); else if (rec.ts>data[kind][at].ts) data[kind][at]=rec;
-      else { if (Date.now()-rec.ts>864e5) spent.push(id); continue; }
-      back.push(rec); }
-    if (!back.length && !spent.length) return;
+    for (const entry of entries){ const {kind,rec}=entry, records=data[kind];
+      let at=records.findIndex(r=>r.id===rec.id); if (at<0) at=records.findIndex(r=>sameItem(r,rec));
+      // An imported record may have no time, and the answer that replaced it has one.
+      if (at<0) records.push(rec); else if (!(rec.ts<=records[at].ts)) records[at]=rec;
+      else { if (records[at].id!==rec.id || Date.now()-entry.at>864e5) spent.push(entry); continue; }
+      back.set(rec,entry); }
+    if (!back.size && !spent.length) return;
     // A skip that was answered later is no answer to put back.
     dropAnsweredSkips();
-    const kept=new Set([...data.ratings,...data.responses,...data.skips]);
-    if (back.some(rec=>kept.has(rec))){ save(); renderCollect(); if (STUDY.atlas) flushSync(); }
-    // What local storage has held for a day is on disk.
-    inJournal(store=>{ for (const id of [...spent,...back.filter(rec=>!kept.has(rec)).map(rec=>rec.id)]) store.delete(id); }); }
+    const kept=new Set([...data.ratings,...data.responses,...data.skips]), restored=[];
+    for (const [rec,entry] of back) (kept.has(rec) ? restored : spent).push(entry);
+    if (restored.length){ save(); renderCollect(); }
+    // What local storage has held for a day is on disk, and the day starts again for
+    // what has just been put back.
+    inJournal(store=>{ for (const e of spent) store.delete([e.kind,e.id]); for (const e of restored) store.put({...e,at:Date.now()}); }); }
 
   // ----- Helpers -----
   const $ = s => document.querySelector(s);
@@ -518,22 +527,28 @@
   // participant that they would leave the device, so they are not sent. Releases up
   // to 0.3.0 kept no address with any rating, so theirs cannot be told apart.
   const keptHere = () => !STUDY.sid ? [] : data.ratings.filter(r=>r.study===STUDY.sid&&!r.atlas&&!r.pending&&r.source==="browser"&&r.participant===$("#c-participant").value.trim()&&!/^0\.([0-2]\.|3\.0$)/.test(r.appVersion||"0.0."));
-  let syncing=false, again=false, syncTimer=null;
+  let recovering=true, syncing=false, again=false, syncTimer=null;
   async function flushSync(){
     if (!STUDY.atlas) return;
-    // A connection that returns while an attempt is still failing starts another.
-    if (syncing){ again=true; return; }
+    // Nothing is sent before the answers of a session that crashed are back, since
+    // local storage may hold a value that was corrected later. A connection that
+    // returns while an attempt is still failing starts another.
+    if (recovering||syncing){ again=true; return; }
     again=false;
     refresh();
     const pending = data.ratings.filter(due).slice(0,200);
     if (!pending.length){ renderStudyNote(); return; }
     syncing=true; renderStudyNote();
+    // An answer that never comes may not hold up the ratings for good. The limit
+    // leaves time for a full batch on a slow connection, and sending it again does no
+    // harm, because the Atlas knows the ids.
+    const attempt=new AbortController(), limit=setTimeout(()=>attempt.abort(),120000);
     let accepted=false;
     try {
       const records = pending.map(r=>({kind:"rating",clientId:r.id,languageCode:r.language,conceptId:r.conceptId,word:r.word,participantRef:r.participant||null,ratings:r.dims}));
       const headers = {"Content-Type":"application/json"};
       if (STUDY.token) headers.Authorization = "Bearer "+STUDY.token;
-      const res = await fetch(STUDY.atlas+"/v1/sync",{method:"POST",headers,body:JSON.stringify({records})});
+      const res = await fetch(STUDY.atlas+"/v1/sync",{method:"POST",headers,body:JSON.stringify({records}),signal:attempt.signal});
       // The dataset may have been read again during the request, so the records
       // sent are found by id.
       refresh(); const ids=new Set(pending.map(r=>r.id)), sent=data.ratings.filter(r=>ids.has(r.id));
@@ -550,7 +565,7 @@
       }
     } catch {}
     syncing=false; renderStudyNote();
-    clearTimeout(syncTimer);
+    clearTimeout(limit); clearTimeout(syncTimer);
     // What was saved during the request goes at once. After a failure, the page
     // waits, unless there was a reason to try again meanwhile.
     if (data.ratings.some(due)) syncTimer=setTimeout(flushSync, accepted||again ? 0 : 15000);
@@ -641,7 +656,9 @@
     const rec={id:uuid(),task,language:code,conceptId:item.conceptId,participant:p,source:"browser",ts:Date.now()};
     if (task==="rating") rec.word=item.word; else rec.cue=item.gloss;
     data.skips.push(stamp(rec)); save(); remember("skips",rec); }
-  const clearSkip = (task,code,p,item) => { data.skips=data.skips.filter(s=>!(s.task===task&&s.language===code&&s.participant===p&&(inStudy(s)||(!STUDY.sid&&!s.study&&!s.atlas))&&isFor(task,s,item))); };
+  function clearSkip(task,code,p,item){
+    const gone=data.skips.filter(s=>s.task===task&&s.language===code&&s.participant===p&&(inStudy(s)||(!STUDY.sid&&!s.study&&!s.atlas))&&isFor(task,s,item));
+    data.skips=data.skips.filter(s=>!gone.includes(s)); forget("skips",gone); }
   // As in the app, an answer supersedes a skip of the same item by the same
   // participant in the same study, wherever the two records came from. A naming
   // record without a cue stands for every item with its concept id, and a skip with
@@ -1087,7 +1104,7 @@
   if (STUDY.lang && data.languages.some(l=>l.code===STUDY.lang)) $("#c-language").value=STUDY.lang;
   if (STUDY.task==="rating"||STUDY.task==="naming") $("#c-task").value=STUDY.task;
   if (STUDY.pid && ID_RE.test(STUDY.pid)){ const p=$("#c-participant"); p.value=STUDY.pid; p.readOnly=true; }
-  if (STUDY.atlas){ adoptWaiting(); flushSync(); }
+  if (STUDY.atlas) adoptWaiting();
   window.addEventListener("online",()=>{ if (STUDY.atlas) flushSync(); });
   document.querySelectorAll("#tabs button").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
   $("#c-language").addEventListener("change",()=>{ collectIndex=0; renderCollect(); });
@@ -1131,7 +1148,9 @@
   applyTheme();
 
   renderCollect();
-  recover();
+  // The five seconds are for a browser in which IndexedDB never opens.
+  const submit=()=>{ recovering=false; flushSync(); }, longest=setTimeout(submit,5000);
+  recover().finally(()=>{ clearTimeout(longest); submit(); });
   </script>
 </body>
 </html>

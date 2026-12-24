@@ -410,36 +410,160 @@ browserTest('a connection that returns during a failing attempt starts another a
 
 // Chromium writes local storage to disk up to a minute late. A crash is imitated by
 // putting back what the storage held before the latest answers.
+// What a crash leaves behind: local storage as it was at an earlier moment, beside
+// the journal, which has every answer.
+const dataset = (page) => page.evaluate(() => localStorage.getItem('senselex.dataset.v5'));
+async function crashBackTo(page, earlier, link) {
+  await page.evaluate((text) => localStorage.setItem('senselex.dataset.v5', text), earlier);
+  await page.goto(link);
+  await page.waitForFunction(() => !recovering);
+}
+const submitted = (page) => page.waitForFunction(() => !recovering && /nothing waiting/.test(document.querySelector('#c-study').textContent));
+const back = async (page, times) => { for (let i = 0; i < times; i += 1) await page.click('#c-area button:has-text("Previous")'); };
+const unknown = (page) => page.click('#c-area button:has-text("Don\'t know this word")');
+const journalled = (page) => page.evaluate(() => inJournal((store) => store.getAll()));
+
 browserTest('answers that a crash kept from the disk are put back', async (open) => {
   const server = await basqueAtlas();
   try {
     const link = studyLink(server);
     const page = await open(link);
-    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('senselex.dataset.v5')));
+    // On disk: the first word rated and the second recorded as unknown.
     await rate(page, 1);
-    const early = await page.evaluate(() => localStorage.getItem('senselex.dataset.v5'));
+    await unknown(page);
+    const earlier = await dataset(page);
+    // Not yet on disk: two more ratings, another unknown word, a rating of the word
+    // that was unknown, a correction of the first rating and a name.
     await rate(page, 2);
-    await page.click('#c-area button:has-text("Don\'t know this word")');
-    const complete = await stored();
-    assert.deepEqual([complete.ratings.length, complete.skips.length], [3, 1]);
-    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
-    await page.evaluate((text) => localStorage.setItem('senselex.dataset.v5', text), early);
-    await page.goto(link);
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('senselex.dataset.v5')).ratings.length === 3, null, { timeout: 8000 });
-    const restored = await stored();
-    const answers = (dataset) => [...dataset.ratings, ...dataset.skips].map((r) => [r.id, r.word, r.dims, r.ts]).sort();
-    assert.deepEqual(answers(restored), answers(complete));
+    await page.waitForTimeout(600);
+    await unknown(page);
+    await back(page, 4);
+    await rate(page, 1, '4');
+    await submitted(page);
+    await back(page, 2);
+    await rate(page, 1, '5');
+    await page.selectOption('#c-task', 'naming');
+    await page.fill('#cn-name', 'ura');
+    await save(page);
+    const complete = await stored(page);
+    assert.deepEqual([complete.ratings.map((r) => r.dims.touch), complete.skips.length, complete.responses.length], [[5, 3, 3, 4], 1, 1]);
+
+    await crashBackTo(page, earlier, link);
+    const answers = (d) => [...d.ratings, ...d.skips, ...d.responses].map((r) => [r.id, r.word ?? r.cue, r.dims ?? r.name, r.ts]).sort();
+    assert.deepEqual(answers(await stored(page)), answers(complete));
     // They are sent again under the same ids, which the Atlas already has.
-    await page.waitForFunction(() => /nothing waiting/.test(document.querySelector('#c-study').textContent));
-    assert.equal(server.held(), 3);
+    await submitted(page);
+    assert.equal(server.held(), 4);
+
+    // An entry leaves the journal once local storage has held its answer for a day,
+    // counted from when the answer was put back.
+    assert.equal((await journalled(page)).length, 6);
+    await page.evaluate(() => inJournal((store) => { store.openCursor().onsuccess = ({ target: { result } }) => { if (result) { result.update({ ...result.value, at: Date.now() - 2 * 864e5, rec: { ...result.value.rec, ts: result.value.rec.ts - 2 * 864e5 } }); result.continue(); } }; }));
+    await crashBackTo(page, earlier.replace(/"ratings":\[.*?\]/, '"ratings":[]'), link);
+    assert.equal((await journalled(page)).length, 6);
+    await page.evaluate(() => inJournal((store) => { store.openCursor().onsuccess = ({ target: { result } }) => { if (result) { result.update({ ...result.value, at: Date.now() - 2 * 864e5 }); result.continue(); } }; }));
+    await page.goto(link);
+    await page.waitForFunction(() => !recovering);
+    assert.equal((await journalled(page)).length, 0);
+    assert.equal((await stored(page)).ratings.length, 4);
 
     // What the user removes stays removed.
     page.on('dialog', (dialog) => dialog.accept());
-    await page.click('#tabs button[data-view="manage"]');
+    await show(page, 'manage');
     await page.click('#d-reset');
     await page.goto(link);
-    await page.waitForTimeout(500);
-    assert.equal((await stored()).ratings.length, 0);
+    await page.waitForFunction(() => !recovering);
+    assert.equal((await stored(page)).ratings.length, 0);
+  } finally {
+    await server.stop();
+  }
+});
+
+browserTest('a value corrected before a crash is the one submitted', async (open) => {
+  const server = await basqueAtlas();
+  try {
+    const link = studyLink(server);
+    const page = await open(link);
+    await server.unplug();
+    await rate(page, 1, '1');
+    const earlier = await dataset(page);
+    await back(page, 1);
+    await rate(page, 1, '5');
+    await server.plugIn();
+    await crashBackTo(page, earlier, link);
+    await submitted(page);
+    assert.equal((await stored(page)).ratings[0].dims.touch, 5);
+    assert.deepEqual(server.db.prepare('SELECT * FROM ratings').all().map((r) => JSON.stringify(r).match(/touch\D*(\d)/)[1]), ['5']);
+  } finally {
+    await server.stop();
+  }
+});
+
+browserTest('a word rated after it was unknown on another link stays rated', async (open) => {
+  const link = `${PAGE}?lang=eus&task=rating&PROLIFIC_PID=P9`;
+  const page = await open(`${link}&STUDY_ID=S1`);
+  await unknown(page);
+  await page.goto(link);
+  await rate(page, 1);
+  for (let i = 0; i < 2; i += 1) {
+    await page.goto(link);
+    await page.waitForFunction(() => !recovering);
+    const { ratings, skips } = await stored(page);
+    assert.deepEqual([ratings.length, skips.length], [1, 0]);
+  }
+});
+
+browserTest('a crash after a reset does not make one person count twice', async (open) => {
+  const link = `${PAGE}?lang=eus&task=rating&PROLIFIC_PID=P9`;
+  const page = await open(link);
+  page.on('dialog', (dialog) => dialog.accept());
+  await rate(page, 1, '1');
+  const earlier = await dataset(page);
+  await show(page, 'manage');
+  await page.click('#d-reset');
+  await show(page, 'collect');
+  await back(page, 1);
+  await rate(page, 1, '5');
+  await crashBackTo(page, earlier, link);
+  assert.deepEqual((await stored(page)).ratings.map((r) => r.dims.touch), [5]);
+});
+
+browserTest('corrections to imported records survive a crash', async (open) => {
+  const page = await open();
+  await importFile(page, {
+    languages: [{ code: 'eus', name: 'Basque' }], items: [],
+    ratings: [{ id: '1', language: 'eus', conceptId: 'WATER', word: 'ur', participant: 'P9', dims: { touch: 1 } }],
+    responses: [{ id: '1', language: 'eus', conceptId: 'WATER', cue: 'water', name: 'ur', participant: 'P9' }],
+  });
+  const earlier = await dataset(page);
+  await show(page, 'collect');
+  await startCollecting(page, 'P9', { language: 'eus' });
+  await rate(page, 1, '5');
+  await startCollecting(page, 'P9', { language: 'eus', task: 'naming' });
+  await page.fill('#cn-name', 'ura');
+  await save(page);
+  await crashBackTo(page, earlier, PAGE);
+  const { ratings, responses } = await stored(page);
+  assert.deepEqual([ratings.map((r) => r.dims.touch), responses.map((r) => r.name)], [[5], ['ura']]);
+});
+
+browserTest('a request that is never answered does not hold up the ratings for good', async (open) => {
+  const server = await basqueAtlas();
+  try {
+    const page = await open();
+    await page.clock.install();
+    let requests = 0;
+    await page.route('**/v1/sync', (route) => { requests += 1; return requests === 1 ? undefined : route.continue(); });
+    await page.goto(studyLink(server));
+    await rate(page, 2);
+    await page.waitForTimeout(300);
+    assert.deepEqual([requests, server.held()], [1, 0]);
+    // The attempt ends after two minutes, and the next begins fifteen seconds later.
+    await page.clock.fastForward(121000);
+    await page.waitForFunction(() => !syncing);
+    await page.clock.fastForward(16000);
+    await submitted(page);
+    assert.equal(server.held(), 2);
   } finally {
     await server.stop();
   }

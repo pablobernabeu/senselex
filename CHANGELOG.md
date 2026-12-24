@@ -48,6 +48,8 @@ In the browser edition:
   session with a rating every second, it lost up to 44 of 50 ratings. The page now
   also writes each answer to a journal in IndexedDB, at once, and puts back what
   is missing when it is next opened in that browser.
+- A submission that the server never answers ends after two minutes and is tried
+  again. It held up all further submission until the page was opened again.
 - A failed save, for example when the browser's storage is full, is reported on
   every tab until a save succeeds. The warning appeared for a few seconds on
   'Build & manage' only, and an import that was not stored reported success.

@@ -50,13 +50,13 @@ screen:
   page shows a 'Return to Prolific' link that registers the submission.
 - `&atlas=https://your-atlas.example&token=TOKEN` submits ratings to a hosted
   Atlas as they are saved. Submission is idempotent: each record's id is the
-  client id, so a retried upload cannot double-count. It is retried on failure
-  and when the connection returns, and the page states on screen that
-  submission is happening and to where. Naming responses stay local, because
-  the Atlas stores coded responses and coding is an analyst's judgement. A
-  rating edited after successful submission stays local. On such a link, a
-  session finishes only once the participant has saved at least one rating in
-  that language, whichever task is selected.
+  client id, so a retried upload cannot double-count. It is retried on failure,
+  after two minutes without an answer and when the connection returns, and the
+  page states on screen that submission is happening and to where. Naming
+  responses stay local, because the Atlas stores coded responses and coding is an
+  analyst's judgement. A rating edited after successful submission stays local. On
+  such a link, a session finishes only once the participant has saved at least one
+  rating in that language, whichever task is selected.
 
 Prolific's own `PROLIFIC_PID`, `STUDY_ID` and `SESSION_ID` parameters are read
 automatically, and all three are stored with each record. A person keeps one
@@ -124,17 +124,20 @@ the data to move them elsewhere.
 A browser usually gives a page about five million characters of storage, enough
 for some 16,000 ratings on all eleven channels. When a change cannot be stored,
 a warning stays at the top of the page until a save succeeds. Export the dataset
-before closing the page then, because the changes since the last successful save
-are in memory only.
+before closing the page then. The next opening normally puts back the answers given
+since the last successful save, whoever opens the page, but other changes since
+then are in memory only.
 
-Browsers write local storage to disk with a delay, which in Chromium can exceed a
-minute. So that a crash does not take the latest answers along, the page also
-writes each rating, naming response and unknown word to a journal in the
-browser's IndexedDB storage. When the page is next opened in that browser, it puts
-back the answers that are missing. 'Reset everything' empties the journal too.
-Words and languages added under 'Build & manage' are not in it, so wait two
-minutes or close the browser normally after adding them. `npm run crash` kills
-three browsers during a rating session and counts what is lost (see
+Browsers write local storage to disk with a delay, which in Chromium can exceed
+two minutes when the dataset is large. So that a crash does not take the latest
+answers along, the page also writes each rating, naming response and unknown word
+given on it to a journal in the browser's IndexedDB storage. When the page is next
+opened in that browser, it puts back the answers that are missing before it submits
+any. Imported records and the words and languages added under 'Build & manage' are
+not in the journal, so close the browser normally after an import or an addition,
+or export the dataset. 'Reset everything' empties the journal too, but a crash soon
+after a reset can bring back what the reset removed. `npm run crash` kills three
+browsers during a rating session and counts what is lost (see
 `../validation/README.md`).
 
 ## Relation to the full Atlas
