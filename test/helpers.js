@@ -28,19 +28,23 @@ export async function startTestServer(overrides = {}) {
     }
   }
 
+  // A browser may open a connection in advance and send nothing on it. Node 24
+  // waits for such a connection without limit, so every connection is closed.
+  const unplug = async () => {
+    const closed = new Promise((resolve) => app.server.close(resolve));
+    app.server.closeAllConnections();
+    await closed;
+  };
+
   return {
     base: `http://127.0.0.1:${port}`,
     repo: app.repo,
     db: app.db,
     // Takes the server off the network and puts it back at the same address.
-    async unplug() {
-      const closed = new Promise((resolve) => app.server.close(resolve));
-      app.server.closeAllConnections();
-      await closed;
-    },
+    unplug,
     plugIn: () => new Promise((resolve) => app.server.listen(port, '127.0.0.1', resolve)),
     async stop() {
-      if (app.server.listening) await new Promise((resolve) => app.server.close(resolve));
+      if (app.server.listening) await unplug();
       app.close();
     },
   };
