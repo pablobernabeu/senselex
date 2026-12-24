@@ -8,6 +8,48 @@ reason.
 
 ## [Unreleased]
 
+### Fixed
+
+- The study builder opens. Its language menu began on Basque, the first name in
+  the alphabet, which has no word bank, and for a language without a bank the
+  page hides the builder with the menu inside it. No draw from a word bank was
+  therefore possible in 0.3.0. The menu now lists only the languages that have a
+  bank.
+- Two tabs of the browser edition no longer erase each other's data. Each change
+  first takes in what other tabs have stored.
+- A failed save, for example when the browser's storage is full, is reported on
+  every tab until a save succeeds. The warning appeared for a few seconds on
+  'Build & manage' only, and an import that was not stored reported success.
+- An entry off the scale, such as 6 or 2.37, is refused with a message in the
+  browser edition, the exported experiment and the jsPsych plugin. All three
+  dropped a value outside 0 to 5 and stored a blank, which means 'not judged',
+  and accepted values between half points. The plugin is version 2.0.2.
+- 'Read aloud' in the naming task reads a word drawn from a word bank in the
+  word's own language. It read every cue with an English voice.
+- The Atlas page's 'Submit rating' stores a rating once when it is pressed twice
+  or again after a lost answer. Each press made a new `clientId`. Its 'Raters'
+  column shows the number of records instead of '[object Object]', and its table
+  shows a rating just contributed instead of a copy up to a minute old.
+- The Atlas trims the `word` of a rating and stores it in Unicode's composed form
+  (NFC), so that a stray space or a differently composed accent does not split a
+  word's norms. Ratings already stored are not changed.
+- Fractional or very large `limit` and `offset` values are read as whole numbers
+  within bounds. They were answered with `500`.
+- `validation/human_benchmark.mjs` keeps both copies of a response that the
+  Lancaster trial-level file holds twice (227 responses to 67 words). The second
+  copy overwrote the first. With the rule that the published rater counts
+  follow, the first copy counts for perception and both for action, and the
+  published means are reproduced for 39,681 of 39,707 words instead of 39,617.
+  Only the 26 words whose action means belong to another word still differ. No
+  word of the simulated panel is concerned, so no result of the panel changes.
+
+### Changed
+
+- During collection, the browser edition shows the rater only the item's position
+  and the number done. It also showed the concept id, which for a core word is
+  its English translation, the concreteness and the frequency, which could sway
+  a rating. They remain listed under 'Build & manage'.
+
 ## [0.3.0] - 2026-11-22
 
 Archived at https://doi.org/10.5281/zenodo.24449444.

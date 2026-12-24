@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { averageRatings, maximumPerceptualStrength, modalityExclusivity } from '../src/domain/norms.js';
 import { PERCEPTUAL_DIMENSIONS, ACTION_DIMENSIONS, ALL_DIMENSIONS } from '../src/domain/dimensions.js';
 import { SEED, singleRaterReliability, reliabilityOfMeans, spearmanBrown, ratersFor, pearson, mean, mulberry32, shuffleInPlace } from './stats.mjs';
-import { LANCASTER_FILES, verifiedLancasterPath, readNormsCsv, columnIndex } from './lancaster.mjs';
+import { LANCASTER_FILES, verifiedLancasterPath, readNormsCsv, columnIndex, fileTrialRating, knownVectors } from './lancaster.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -70,7 +70,7 @@ process.stdout.write('  both match\n');
 // which Number() would otherwise read as 0 or NaN without complaint.
 
 process.stdout.write('Reading the trial data...\n');
-const vectors = new Map(); // word -> Map(responseId -> {component, dims})
+const vectors = new Map(); // word -> Map(responseId -> [{component, dims}]), see fileTrialRating
 let rows = 0;
 let unknown = 0;
 const reader = createInterface({ input: createReadStream(TRIAL), crlfDelay: Infinity });
@@ -89,26 +89,16 @@ for await (const line of reader) {
   if (!dim) continue;
   rows += 1;
   const response = c[col.response_ID];
-  let byResponse = vectors.get(word);
-  if (!byResponse) { byResponse = new Map(); vectors.set(word, byResponse); }
-  let v = byResponse.get(response);
-  if (!v) { v = { component: c[col.Norming_Component], dims: {} }; byResponse.set(response, v); }
   const rating = c[col.Rating];
-  if (rating === 'NA') { v.unknown = true; unknown += 1; continue; }
-  const value = Number(rating);
-  if (rating === '' || !Number.isFinite(value)) throw new Error(`Rating "${rating}" for ${word} (${dimName}) is not a number`);
-  v.dims[dim] = value;
+  const value = rating === 'NA' ? null : Number(rating);
+  if (value === null) unknown += 1;
+  else if (rating === '' || !Number.isFinite(value)) throw new Error(`Rating "${rating}" for ${word} (${dimName}) is not a number`);
+  fileTrialRating(vectors, { word, response, component: c[col.Norming_Component], dimension: dim, rating: value });
 }
 process.stdout.write(`  ${rows.toLocaleString()} ratings, ${vectors.size.toLocaleString()} words, ${unknown.toLocaleString()} marked unknown\n`);
 
 // Known-word vectors for one word and one component.
-function known(word, component) {
-  const byResponse = vectors.get(word);
-  if (!byResponse) return [];
-  const out = [];
-  for (const v of byResponse.values()) if (v.component === component && !v.unknown) out.push(v.dims);
-  return out;
-}
+const known = (word, component) => knownVectors(vectors, word, component);
 
 // ---- Published norms ---------------------------------------------------------
 

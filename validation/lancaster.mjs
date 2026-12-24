@@ -18,6 +18,8 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { ALL_DIMENSIONS } from '../src/domain/dimensions.js';
+
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** Directory holding the Lancaster files: SENSELEX_DATA_DIR, else this folder. */
@@ -107,4 +109,54 @@ export function columnIndex(header, names) {
 export function readNormsCsv(path) {
   const lines = readFileSync(path, 'utf8').split(/\r?\n/).filter(Boolean);
   return { header: parseCsvLine(lines[0]), rows: lines.slice(1).map(parseCsvLine) };
+}
+
+/**
+ * File one rating of the trial-level data under its word and response.
+ *
+ * A response is one participant's ratings of one word on the channels of one
+ * component. The trial file holds 227 responses twice, under one response ID: 169
+ * perception responses to nine words and 58 action responses to 58 words. The
+ * second copy starts a vector of its own instead of overwriting the first, and
+ * knownVectors decides which copies count. A rating of null (NA in the file)
+ * marks its copy, and only that copy, as one of a word the participant did not
+ * know.
+ *
+ * @param {Map<string, Map<string, { component: string, dims: Record<string, number>, seen: number, unknown?: boolean }[]>>} vectors
+ *   word -> response ID -> the copies of that response, extended in place
+ * @param {{ word: string, response: string, component: string, dimension: string, rating: number | null }} row
+ */
+export function fileTrialRating(vectors, { word, response, component, dimension, rating }) {
+  let byResponse = vectors.get(word);
+  if (!byResponse) { byResponse = new Map(); vectors.set(word, byResponse); }
+  let copies = byResponse.get(response);
+  if (!copies) { copies = []; byResponse.set(response, copies); }
+  const bit = 1 << ALL_DIMENSIONS.indexOf(dimension);
+  let copy = copies.find((v) => !(v.seen & bit));
+  if (!copy) { copy = { component, dims: {}, seen: 0 }; copies.push(copy); }
+  copy.seen |= bit;
+  if (rating === null) copy.unknown = true;
+  else copy.dims[dimension] = rating;
+}
+
+/**
+ * The rating vectors of a word on one component, leaving out responses marked as
+ * unknown.
+ *
+ * Of a response held twice, the first copy alone counts for perception and both
+ * count for action. The published means and rater counts follow that rule: with
+ * it, every mean is reproduced except the action means of 26 words that carry
+ * another word's.
+ * @param {Map} vectors as filled by fileTrialRating
+ * @param {string} word
+ * @param {'Perception' | 'Action'} component
+ * @returns {Record<string, number>[]}
+ */
+export function knownVectors(vectors, word, component) {
+  const out = [];
+  for (const copies of vectors.get(word)?.values() ?? []) {
+    const counted = component === 'Perception' ? copies.slice(0, 1) : copies;
+    for (const v of counted) if (v.component === component && !v.unknown) out.push(v.dims);
+  }
+  return out;
 }

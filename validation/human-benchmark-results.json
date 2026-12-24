@@ -7,8 +7,8 @@
   },
   "reproduction": {
     "wordsCompared": 39707,
-    "wordsReproducingAllEleven": 39617,
-    "wordsDiffering": 90,
+    "wordsReproducingAllEleven": 39681,
+    "wordsDiffering": 26,
     "largestDifference": 3.961111111111111,
     "differences": [
       {
@@ -348,838 +348,6 @@
         },
         "perception": "matches own ratings",
         "action": "matches HOT DOG"
-      },
-      {
-        "word": "PAPERHANGER",
-        "dimension": "head",
-        "ours": 1.2,
-        "published": 1.454545455,
-        "difference": 0.25454545500000014,
-        "knownRaters": {
-          "perception": 14,
-          "action": 10
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "UNDERCOVER AGENT",
-        "dimension": "mouth_throat",
-        "ours": 1.5789473684210527,
-        "published": 1.75,
-        "difference": 0.17105263157894735,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "CLASSIFIER",
-        "dimension": "hand_arm",
-        "ours": 1,
-        "published": 1.166666667,
-        "difference": 0.1666666670000001,
-        "knownRaters": {
-          "perception": 17,
-          "action": 17
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "EXPOSEDNESS",
-        "dimension": "head",
-        "ours": 2,
-        "published": 2.166666667,
-        "difference": 0.16666666699999988,
-        "knownRaters": {
-          "perception": 17,
-          "action": 17
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "GOLD RUSH",
-        "dimension": "mouth_throat",
-        "ours": 0.8333333333333334,
-        "published": 1,
-        "difference": 0.16666666666666663,
-        "knownRaters": {
-          "perception": 20,
-          "action": 18
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "APPROVER",
-        "dimension": "mouth_throat",
-        "ours": 1.1764705882352942,
-        "published": 1.333333333,
-        "difference": 0.15686274476470574,
-        "knownRaters": {
-          "perception": 20,
-          "action": 17
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "JALAPENO",
-        "dimension": "torso",
-        "ours": 1,
-        "published": 1.15,
-        "difference": 0.1499999999999999,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "CRADLE",
-        "dimension": "mouth_throat",
-        "ours": 0.3684210526315789,
-        "published": 0.5,
-        "difference": 0.13157894736842107,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "PARASITE",
-        "dimension": "head",
-        "ours": 1.4210526315789473,
-        "published": 1.55,
-        "difference": 0.1289473684210527,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "FREE REIN",
-        "dimension": "mouth_throat",
-        "ours": 1.6666666666666667,
-        "published": 1.789473684,
-        "difference": 0.12280701733333332,
-        "knownRaters": {
-          "perception": 19,
-          "action": 18
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "DARKENED",
-        "dimension": "head",
-        "ours": 2.5789473684210527,
-        "published": 2.7,
-        "difference": 0.12105263157894752,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "GRIEVE",
-        "dimension": "mouth_throat",
-        "ours": 1.5789473684210527,
-        "published": 1.7,
-        "difference": 0.1210526315789473,
-        "knownRaters": {
-          "perception": 19,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "POLYGRAPH",
-        "dimension": "hand_arm",
-        "ours": 1.5789473684210527,
-        "published": 1.7,
-        "difference": 0.1210526315789473,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "CHILDLIKE",
-        "dimension": "mouth_throat",
-        "ours": 1.631578947368421,
-        "published": 1.75,
-        "difference": 0.11842105263157898,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "SYCAMORE",
-        "dimension": "head",
-        "ours": 2.1333333333333333,
-        "published": 2.25,
-        "difference": 0.1166666666666667,
-        "knownRaters": {
-          "perception": 13,
-          "action": 15
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "DESIGNATIVE",
-        "dimension": "hand_arm",
-        "ours": 2.0588235294117645,
-        "published": 1.944444444,
-        "difference": 0.11437908541176456,
-        "knownRaters": {
-          "perception": 16,
-          "action": 17
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "OVERINDULGE",
-        "dimension": "torso",
-        "ours": 1.7894736842105263,
-        "published": 1.9,
-        "difference": 0.11052631578947358,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "TIC",
-        "dimension": "mouth_throat",
-        "ours": 2.2666666666666666,
-        "published": 2.375,
-        "difference": 0.10833333333333339,
-        "knownRaters": {
-          "perception": 14,
-          "action": 15
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "RETEST",
-        "dimension": "head",
-        "ours": 2.8421052631578947,
-        "published": 2.95,
-        "difference": 0.10789473684210549,
-        "knownRaters": {
-          "perception": 19,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "DISSECTED",
-        "dimension": "head",
-        "ours": 2,
-        "published": 2.105263158,
-        "difference": 0.10526315800000008,
-        "knownRaters": {
-          "perception": 20,
-          "action": 18
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "GIGABYTE",
-        "dimension": "head",
-        "ours": 1.894736842105263,
-        "published": 2,
-        "difference": 0.10526315789473695,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "RECOVERABLE",
-        "dimension": "mouth_throat",
-        "ours": 1.1111111111111112,
-        "published": 1.210526316,
-        "difference": 0.09941520488888878,
-        "knownRaters": {
-          "perception": 20,
-          "action": 18
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "CROSSROADS",
-        "dimension": "foot_leg",
-        "ours": 1.8333333333333333,
-        "published": 1.736842105,
-        "difference": 0.09649122833333323,
-        "knownRaters": {
-          "perception": 20,
-          "action": 18
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "PROPONENT",
-        "dimension": "head",
-        "ours": 2.2777777777777777,
-        "published": 2.368421053,
-        "difference": 0.09064327522222237,
-        "knownRaters": {
-          "perception": 17,
-          "action": 18
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "PUTTY",
-        "dimension": "head",
-        "ours": 1.3333333333333333,
-        "published": 1.421052632,
-        "difference": 0.08771929866666683,
-        "knownRaters": {
-          "perception": 20,
-          "action": 18
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "TELEPORT",
-        "dimension": "mouth_throat",
-        "ours": 1.263157894736842,
-        "published": 1.35,
-        "difference": 0.08684210526315805,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "LEGIBLY",
-        "dimension": "head",
-        "ours": 2.5625,
-        "published": 2.647058824,
-        "difference": 0.08455882400000014,
-        "knownRaters": {
-          "perception": 19,
-          "action": 16
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "AGAIN",
-        "dimension": "mouth_throat",
-        "ours": 1.368421052631579,
-        "published": 1.45,
-        "difference": 0.08157894736842097,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "ORCHID",
-        "dimension": "head",
-        "ours": 2.4210526315789473,
-        "published": 2.5,
-        "difference": 0.07894736842105265,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "FILTERABLE",
-        "dimension": "mouth_throat",
-        "ours": 1.6875,
-        "published": 1.764705882,
-        "difference": 0.07720588199999989,
-        "knownRaters": {
-          "perception": 17,
-          "action": 16
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "EXPRESSIVELY",
-        "dimension": "torso",
-        "ours": 1.4736842105263157,
-        "published": 1.55,
-        "difference": 0.07631578947368434,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "CONSEQUENCE",
-        "dimension": "hand_arm",
-        "ours": 1.4736842105263157,
-        "published": 1.4,
-        "difference": 0.0736842105263158,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "EXTREMELY",
-        "dimension": "foot_leg",
-        "ours": 1.5263157894736843,
-        "published": 1.6,
-        "difference": 0.0736842105263158,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "HABITANT",
-        "dimension": "head",
-        "ours": 1.7058823529411764,
-        "published": 1.777777778,
-        "difference": 0.07189542505882351,
-        "knownRaters": {
-          "perception": 19,
-          "action": 17
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "SPIRITUALISM",
-        "dimension": "mouth_throat",
-        "ours": 1.5789473684210527,
-        "published": 1.65,
-        "difference": 0.07105263157894726,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "OVENPROOF",
-        "dimension": "hand_arm",
-        "ours": 1.1875,
-        "published": 1.117647059,
-        "difference": 0.06985294099999995,
-        "knownRaters": {
-          "perception": 16,
-          "action": 16
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "RIGHTY",
-        "dimension": "foot_leg",
-        "ours": 1.1764705882352942,
-        "published": 1.111111111,
-        "difference": 0.06535947723529412,
-        "knownRaters": {
-          "perception": 18,
-          "action": 17
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "ATTEMPT",
-        "dimension": "head",
-        "ours": 2.789473684210526,
-        "published": 2.85,
-        "difference": 0.06052631578947398,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "BIRTHMARK",
-        "dimension": "torso",
-        "ours": 1.894736842105263,
-        "published": 1.95,
-        "difference": 0.0552631578947369,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "TAROT CARD",
-        "dimension": "mouth_throat",
-        "ours": 1.105263157894737,
-        "published": 1.05,
-        "difference": 0.0552631578947369,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "REEXAMINE",
-        "dimension": "foot_leg",
-        "ours": 1,
-        "published": 1.05,
-        "difference": 0.050000000000000044,
-        "knownRaters": {
-          "perception": 19,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "SMUG",
-        "dimension": "hand_arm",
-        "ours": 0.8888888888888888,
-        "published": 0.842105263,
-        "difference": 0.04678362588888885,
-        "knownRaters": {
-          "perception": 20,
-          "action": 18
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "ENERGY",
-        "dimension": "mouth_throat",
-        "ours": 2.263157894736842,
-        "published": 2.3,
-        "difference": 0.03684210526315779,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "RATIONALISTICALLY",
-        "dimension": "head",
-        "ours": 3.5625,
-        "published": 3.588235294,
-        "difference": 0.025735293999999964,
-        "knownRaters": {
-          "perception": 18,
-          "action": 16
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "COMPROMISE",
-        "dimension": "foot_leg",
-        "ours": 0.5789473684210527,
-        "published": 0.6,
-        "difference": 0.021052631578947323,
-        "knownRaters": {
-          "perception": 20,
-          "action": 19
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "LIQUID",
-        "dimension": "taste",
-        "ours": 3.0673280918507424,
-        "published": 3.067889679,
-        "difference": 0.0005615871492574698,
-        "knownRaters": {
-          "perception": 16026,
-          "action": 17
-        },
-        "perception": "matches no word",
-        "action": "matches own ratings"
-      },
-      {
-        "word": "HUNGRY",
-        "dimension": "hearing",
-        "ours": 1.0492263538807087,
-        "published": 1.048664837,
-        "difference": 0.0005615168807087123,
-        "knownRaters": {
-          "perception": 16028,
-          "action": 17
-        },
-        "perception": "matches no word",
-        "action": "matches own ratings"
-      },
-      {
-        "word": "BREATH",
-        "dimension": "taste",
-        "ours": 1.1592611083374937,
-        "published": 1.159697953,
-        "difference": 0.00043684466250626386,
-        "knownRaters": {
-          "perception": 16024,
-          "action": 19
-        },
-        "perception": "matches no word",
-        "action": "matches own ratings"
-      },
-      {
-        "word": "LAUGHING",
-        "dimension": "touch",
-        "ours": 0.5283348953452046,
-        "published": 0.528709778,
-        "difference": 0.0003748826547953499,
-        "knownRaters": {
-          "perception": 16005,
-          "action": 17
-        },
-        "perception": "matches no word",
-        "action": "matches own ratings"
-      },
-      {
-        "word": "NOISY",
-        "dimension": "hearing",
-        "ours": 4.751984002999437,
-        "published": 4.752296444,
-        "difference": 0.0003124410005623801,
-        "knownRaters": {
-          "perception": 16003,
-          "action": 17
-        },
-        "perception": "matches no word",
-        "action": "matches own ratings"
-      },
-      {
-        "word": "REPUBLIC",
-        "dimension": "interoception",
-        "ours": 0.6480160788381742,
-        "published": 0.648275415,
-        "difference": 0.0002593361618257184,
-        "knownRaters": {
-          "perception": 15424,
-          "action": 16
-        },
-        "perception": "matches no word",
-        "action": "matches own ratings"
-      },
-      {
-        "word": "GRASS",
-        "dimension": "interoception",
-        "ours": 0.43849665436808205,
-        "published": 0.438246514,
-        "difference": 0.0002501403680820746,
-        "knownRaters": {
-          "perception": 15991,
-          "action": 19
-        },
-        "perception": "matches no word",
-        "action": "matches own ratings"
-      },
-      {
-        "word": "HONEY",
-        "dimension": "vision",
-        "ours": 3.6388367729831144,
-        "published": 3.63902439,
-        "difference": 0.0001876170168855218,
-        "knownRaters": {
-          "perception": 15990,
-          "action": 19
-        },
-        "perception": "matches no word",
-        "action": "matches own ratings"
-      },
-      {
-        "word": "VINTAGE",
-        "dimension": "head",
-        "ours": 2.3127947756681584,
-        "published": 2.312654937,
-        "difference": 0.0001398386681583652,
-        "knownRaters": {
-          "perception": 20,
-          "action": 16538
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "ECHO",
-        "dimension": "hearing",
-        "ours": 4.643646581330003,
-        "published": 4.643521698,
-        "difference": 0.00012488333000337803,
-        "knownRaters": {
-          "perception": 16015,
-          "action": 19
-        },
-        "perception": "matches no word",
-        "action": "matches own ratings"
-      },
-      {
-        "word": "ENDURING",
-        "dimension": "hand_arm",
-        "ours": 1.9523694827482387,
-        "published": 1.952251927,
-        "difference": 0.00011755574823868464,
-        "knownRaters": {
-          "perception": 16,
-          "action": 16607
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "MOVING",
-        "dimension": "mouth_throat",
-        "ours": 2.824443511129777,
-        "published": 2.824334053,
-        "difference": 0.00010945812977736225,
-        "knownRaters": {
-          "perception": 18,
-          "action": 16667
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "BREATHE",
-        "dimension": "head",
-        "ours": 2.6119233753058424,
-        "published": 2.612006206,
-        "difference": 0.00008283069415782052,
-        "knownRaters": {
-          "perception": 20,
-          "action": 16757
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "SHELL",
-        "dimension": "mouth_throat",
-        "ours": 0.7097028981104563,
-        "published": 0.709781288,
-        "difference": 0.00007838988954367299,
-        "knownRaters": {
-          "perception": 40,
-          "action": 16459
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "BITE",
-        "dimension": "head",
-        "ours": 1.276852073843203,
-        "published": 1.276775547,
-        "difference": 0.0000765268432030286,
-        "knownRaters": {
-          "perception": 16,
-          "action": 16684
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "TOURISM",
-        "dimension": "torso",
-        "ours": 1.752158273381295,
-        "published": 1.75223308,
-        "difference": 0.00007480661870507,
-        "knownRaters": {
-          "perception": 22,
-          "action": 16680
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "DRIVING",
-        "dimension": "mouth_throat",
-        "ours": 0.7800787777512532,
-        "published": 0.780151578,
-        "difference": 0.00007280024874678492,
-        "knownRaters": {
-          "perception": 26,
-          "action": 16756
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "STARE",
-        "dimension": "head",
-        "ours": 4.677999640223062,
-        "published": 4.678018947,
-        "difference": 0.00001930677693806615,
-        "knownRaters": {
-          "perception": 28,
-          "action": 16677
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
-      },
-      {
-        "word": "LISTEN",
-        "dimension": "mouth_throat",
-        "ours": 0.2711105806528615,
-        "published": 0.271094403,
-        "difference": 0.000016177652861493197,
-        "knownRaters": {
-          "perception": 20,
-          "action": 16757
-        },
-        "perception": "matches own ratings",
-        "action": "matches no word"
       }
     ],
     "wordsWhosePublishedMeansMatchAnotherWord": 26,
@@ -3925,376 +3093,376 @@
   },
   "designTable": {
     "touch": {
-      "r1": 0.28081358841912,
+      "r1": 0.28081350252711174,
       "words": 31436,
       "ratersFor80": 11,
       "ratersFor90": 24,
       "reliabilityAt": {
-        "5": 0.6612810847011397,
-        "10": 0.7961098104239266,
-        "15": 0.8541615291245226,
-        "20": 0.8864823362175444
+        "5": 0.6612809894393393,
+        "10": 0.7961097413900017,
+        "15": 0.8541614761453244,
+        "20": 0.8864822934192158
       },
       "empiricalCheck": {
         "2": {
           "observed": 0.4299635235096956,
-          "predicted": 0.43849251906473297,
+          "predicted": 0.438492414349243,
           "words": 39707
         },
         "4": {
           "observed": 0.5972186806214357,
-          "predicted": 0.6096556127380188,
+          "predicted": 0.609655511527479,
           "words": 39707
         },
         "6": {
           "observed": 0.6908375117061339,
-          "predicted": 0.7008460538956428,
+          "predicted": 0.7008459647273175,
           "words": 38843
         },
         "10": {
           "observed": 0.805303748490332,
-          "predicted": 0.7961098104239266,
+          "predicted": 0.7961097413900017,
           "words": 7308
         }
       }
     },
     "hearing": {
-      "r1": 0.2579442099395876,
+      "r1": 0.25794409259598017,
       "words": 31436,
       "ratersFor80": 12,
       "ratersFor90": 26,
       "reliabilityAt": {
-        "5": 0.6347749538533627,
-        "10": 0.7765900160840136,
-        "15": 0.8390760014104822,
-        "20": 0.8742478670411364
+        "5": 0.6347748117260551,
+        "10": 0.7765899097207605,
+        "15": 0.839075918631637,
+        "20": 0.874247799643107
       },
       "empiricalCheck": {
         "2": {
           "observed": 0.40338353943681177,
-          "predicted": 0.41010437172245545,
+          "predicted": 0.4101042234137273,
           "words": 39707
         },
         "4": {
           "observed": 0.56698065019925,
-          "predicted": 0.5816652723677599,
+          "predicted": 0.5816651231933825,
           "words": 39707
         },
         "6": {
           "observed": 0.6629482959809496,
-          "predicted": 0.6759186931708099,
+          "predicted": 0.675918558880201,
           "words": 38843
         },
         "10": {
           "observed": 0.7829024920624253,
-          "predicted": 0.7765900160840136,
+          "predicted": 0.7765899097207605,
           "words": 7308
         }
       }
     },
     "smell": {
-      "r1": 0.30604565062991557,
+      "r1": 0.3060458120529415,
       "words": 31436,
       "ratersFor80": 10,
       "ratersFor90": 21,
       "reliabilityAt": {
-        "5": 0.6879957838965473,
-        "10": 0.8151629174196003,
-        "15": 0.8686846282062973,
-        "20": 0.8981705273909184
+        "5": 0.6879959470493294,
+        "10": 0.8151630319397012,
+        "15": 0.8686847149076531,
+        "20": 0.8981705969062294
       },
       "empiricalCheck": {
         "2": {
           "observed": 0.4600820162683545,
-          "predicted": 0.46865995914049013,
+          "predicted": 0.46866014840915204,
           "words": 39707
         },
         "4": {
           "observed": 0.6244870833162903,
-          "predicted": 0.6382143888701997,
+          "predicted": 0.6382145643657632,
           "words": 39707
         },
         "6": {
           "observed": 0.7182027831633221,
-          "predicted": 0.7257344871925037,
+          "predicted": 0.7257346384779653,
           "words": 38843
         },
         "10": {
           "observed": 0.8250406296619095,
-          "predicted": 0.8151629174196003,
+          "predicted": 0.8151630319397012,
           "words": 7308
         }
       }
     },
     "taste": {
-      "r1": 0.4310601788165243,
+      "r1": 0.4310608854073467,
       "words": 31436,
       "ratersFor80": 6,
       "ratersFor90": 12,
       "reliabilityAt": {
-        "5": 0.7911565530919309,
-        "10": 0.8834030188218002,
-        "15": 0.9191254358706726,
-        "20": 0.9380923891418952
+        "5": 0.7911570291353733,
+        "10": 0.883403315584542,
+        "15": 0.9191256500363557,
+        "20": 0.9380925564637913
       },
       "empiricalCheck": {
         "2": {
           "observed": 0.5833154739233967,
-          "predicted": 0.6024347336294519,
+          "predicted": 0.6024354236817068,
           "words": 39707
         },
         "4": {
           "observed": 0.7310463718166936,
-          "predicted": 0.7518992455498774,
+          "predicted": 0.7518997830159915,
           "words": 39707
         },
         "6": {
           "observed": 0.8057611353678735,
-          "predicted": 0.8196876176689036,
+          "predicted": 0.8196880434998262,
           "words": 38843
         },
         "10": {
           "observed": 0.8889493836378163,
-          "predicted": 0.8834030188218002,
+          "predicted": 0.883403315584542,
           "words": 7308
         }
       }
     },
     "vision": {
-      "r1": 0.174196109867813,
+      "r1": 0.17419616379974412,
       "words": 31436,
       "ratersFor80": 19,
       "ratersFor90": 43,
       "reliabilityAt": {
-        "5": 0.5133124332578616,
-        "10": 0.6783958447401395,
-        "15": 0.759853155468838,
-        "20": 0.8083859917386453
+        "5": 0.5133125269196777,
+        "10": 0.6783959265367567,
+        "15": 0.759853223881589,
+        "20": 0.8083860498119482
       },
       "empiricalCheck": {
         "2": {
           "observed": 0.28932131822736834,
-          "predicted": 0.2967070124042966,
+          "predicted": 0.29670709063814105,
           "words": 39707
         },
         "4": {
           "observed": 0.44548857306671696,
-          "predicted": 0.45763153829816283,
+          "predicted": 0.45763163135342205,
           "words": 39707
         },
         "6": {
           "observed": 0.5454460362184,
-          "predicted": 0.5586250800822558,
+          "predicted": 0.5586251725219741,
           "words": 38843
         },
         "10": {
           "observed": 0.7005605228668961,
-          "predicted": 0.6783958447401395,
+          "predicted": 0.6783959265367567,
           "words": 7308
         }
       }
     },
     "interoception": {
-      "r1": 0.25014654282959886,
+      "r1": 0.2501466477564142,
       "words": 31436,
       "ratersFor80": 12,
       "ratersFor90": 27,
       "reliabilityAt": {
-        "5": 0.6251831248657266,
-        "10": 0.7693694517254841,
-        "15": 0.8334418341107798,
-        "20": 0.8696538204332591
+        "5": 0.6251832559473707,
+        "10": 0.7693695509838755,
+        "15": 0.8334419117634999,
+        "20": 0.8696538838436098
       },
       "empiricalCheck": {
         "2": {
           "observed": 0.39295330459942374,
-          "predicted": 0.40018755283426816,
+          "predicted": 0.4001876871090954,
           "words": 39707
         },
         "4": {
           "observed": 0.5517706015505371,
-          "predicted": 0.5716199262366046,
+          "predicted": 0.5716200632150179,
           "words": 39707
         },
         "6": {
           "observed": 0.658221020044148,
-          "predicted": 0.6668402905165686,
+          "predicted": 0.6668404147932918,
           "words": 38843
         },
         "10": {
           "observed": 0.782666673984026,
-          "predicted": 0.7693694517254841,
+          "predicted": 0.7693695509838755,
           "words": 7308
         }
       }
     },
     "mouth_throat": {
-      "r1": 0.21119626442637277,
-      "words": 36713,
+      "r1": 0.2113199936785817,
+      "words": 36715,
       "ratersFor80": 15,
       "ratersFor90": 34,
       "reliabilityAt": {
-        "5": 0.5724142862720677,
-        "10": 0.7280705743639186,
-        "15": 0.8006434084283285,
-        "20": 0.8426398610854333
+        "5": 0.5725960195045654,
+        "10": 0.7282175617930885,
+        "15": 0.8007619025600834,
+        "20": 0.8427382962565619
       },
       "empiricalCheck": {
         "2": {
-          "observed": 0.34656368752652716,
-          "predicted": 0.34873995343173575,
+          "observed": 0.34327329447966165,
+          "predicted": 0.3489086199870891,
           "words": 39707
         },
         "4": {
-          "observed": 0.518843450093466,
-          "predicted": 0.5171344595292833,
+          "observed": 0.5129532390433099,
+          "predicted": 0.5173198759608025,
           "words": 39707
         },
         "6": {
-          "observed": 0.6156444081591351,
-          "predicted": 0.6163371101271922,
+          "observed": 0.6126058445199027,
+          "predicted": 0.6165126818815827,
           "words": 39429
         },
         "10": {
-          "observed": 0.7376182859817352,
-          "predicted": 0.7280705743639186,
-          "words": 16266
+          "observed": 0.7391515733122964,
+          "predicted": 0.7282175617930885,
+          "words": 16290
         }
       }
     },
     "hand_arm": {
-      "r1": 0.19841502568558897,
-      "words": 36713,
+      "r1": 0.1986274962362557,
+      "words": 36715,
       "ratersFor80": 17,
       "ratersFor90": 37,
       "reliabilityAt": {
-        "5": 0.5531009620558238,
-        "10": 0.712253711212296,
-        "15": 0.7878175720817134,
-        "20": 0.8319488012182632
+        "5": 0.5534310143232246,
+        "10": 0.7125273143388798,
+        "15": 0.788040707172613,
+        "20": 0.8321354157366543
       },
       "empiricalCheck": {
         "2": {
-          "observed": 0.3326216060296076,
-          "predicted": 0.3311290686998517,
+          "observed": 0.3334956907826435,
+          "predicted": 0.3314248953239517,
           "words": 39707
         },
         "4": {
-          "observed": 0.5049482856602628,
-          "predicted": 0.49751609590086415,
+          "observed": 0.4916040964307408,
+          "predicted": 0.49784992978265147,
           "words": 39707
         },
         "6": {
-          "observed": 0.5969741991337749,
-          "predicted": 0.5976130805131905,
+          "observed": 0.596543355432062,
+          "predicted": 0.5979341559074025,
           "words": 39429
         },
         "10": {
-          "observed": 0.7270251981086518,
-          "predicted": 0.712253711212296,
-          "words": 16266
+          "observed": 0.72950761511338,
+          "predicted": 0.7125273143388798,
+          "words": 16290
         }
       }
     },
     "foot_leg": {
-      "r1": 0.2134304718140856,
-      "words": 36713,
+      "r1": 0.2132408119726482,
+      "words": 36715,
       "ratersFor80": 15,
       "ratersFor90": 34,
       "reliabilityAt": {
-        "5": 0.5756809402784251,
-        "10": 0.7307074999291436,
-        "15": 0.8027672315120943,
-        "20": 0.8444032281122712
+        "5": 0.5754048608773024,
+        "10": 0.730485064717744,
+        "15": 0.8025882369657888,
+        "20": 0.8442546885972598
       },
       "empiricalCheck": {
         "2": {
-          "observed": 0.3477035726221148,
-          "predicted": 0.3517803067777024,
+          "observed": 0.34986790011187135,
+          "predicted": 0.3515226488728696,
           "words": 39707
         },
         "4": {
-          "observed": 0.5242358168049069,
-          "predicted": 0.5204696429055938,
+          "observed": 0.5150870741370059,
+          "predicted": 0.5201875812677341,
           "words": 39707
         },
         "6": {
-          "observed": 0.6198394730792216,
-          "predicted": 0.6194912654916135,
+          "observed": 0.6171830295244541,
+          "predicted": 0.6192248368346415,
           "words": 39429
         },
         "10": {
-          "observed": 0.7494270093831495,
-          "predicted": 0.7307074999291436,
-          "words": 16266
+          "observed": 0.7494192643097954,
+          "predicted": 0.730485064717744,
+          "words": 16290
         }
       }
     },
     "head": {
-      "r1": 0.07545888117385047,
-      "words": 36713,
+      "r1": 0.0754446837918984,
+      "words": 36715,
       "ratersFor80": 50,
       "ratersFor90": 111,
       "reliabilityAt": {
-        "5": 0.2898172608690565,
-        "10": 0.4493927468047414,
-        "15": 0.5504132573973435,
-        "20": 0.6201117644550798
+        "5": 0.289775373317131,
+        "10": 0.44934238831350487,
+        "15": 0.5503628938821815,
+        "20": 0.620063819200613
       },
       "empiricalCheck": {
         "2": {
-          "observed": 0.1391380715914038,
-          "predicted": 0.14032871455110957,
+          "observed": 0.14921564872627394,
+          "predicted": 0.140304164275356,
           "words": 39707
         },
         "4": {
-          "observed": 0.24759190679529244,
-          "predicted": 0.24611975961045582,
+          "observed": 0.2415014062006884,
+          "predicted": 0.24608199929624378,
           "words": 39707
         },
         "6": {
-          "observed": 0.3271989267278238,
-          "predicted": 0.3287265853355125,
+          "observed": 0.32576576619406367,
+          "predicted": 0.3286816768577653,
           "words": 39429
         },
         "10": {
-          "observed": 0.466180523157069,
-          "predicted": 0.4493927468047414,
-          "words": 16266
+          "observed": 0.47092069925488417,
+          "predicted": 0.44934238831350487,
+          "words": 16290
         }
       }
     },
     "torso": {
-      "r1": 0.16250607348013743,
-      "words": 36713,
+      "r1": 0.16265187135665482,
+      "words": 36715,
       "ratersFor80": 21,
       "ratersFor90": 47,
       "reliabilityAt": {
-        "5": 0.49243539649350837,
-        "10": 0.659908492723357,
-        "15": 0.7442833028226177,
-        "20": 0.7951143037296796
+        "5": 0.4927030587002806,
+        "10": 0.6601487895781291,
+        "15": 0.7444870664728737,
+        "20": 0.7952887039069356
       },
       "empiricalCheck": {
         "2": {
-          "observed": 0.2898740444398628,
-          "predicted": 0.279578880811609,
+          "observed": 0.27828198948672067,
+          "predicted": 0.27979462359074425,
           "words": 39707
         },
         "4": {
-          "observed": 0.43916997375748223,
-          "predicted": 0.4369857693091624,
+          "observed": 0.4341866198290328,
+          "predicted": 0.43724925614348825,
           "words": 39707
         },
         "6": {
-          "observed": 0.5388558721690647,
-          "predicted": 0.5379421268837026,
+          "observed": 0.5364576065055837,
+          "predicted": 0.5382082957350335,
           "words": 39429
         },
         "10": {
-          "observed": 0.6787823324099728,
-          "predicted": 0.659908492723357,
-          "words": 16266
+          "observed": 0.6813594131345602,
+          "predicted": 0.6601487895781291,
+          "words": 16290
         }
       }
     }
