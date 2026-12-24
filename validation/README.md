@@ -330,13 +330,13 @@ Each browser was killed after 30, 50, 90 and 110 seconds, from 1,000 down to 50
 milliseconds after the last rating, with the page's journal of answers on and off.
 With it, none of the 840 ratings was missing:
 
-| Browser | Journal | Lost of 30, killed after 1,000 ms | Lost of 50, killed after 500 ms | Lost of 90, killed after 250 ms | Lost of 110, killed after 50 ms |
+| Browser | Journal | Lost of 30, killed 1,000 ms after the last | Lost of 50, killed 500 ms after the last | Lost of 90, killed 250 ms after the last | Lost of 110, killed 50 ms after the last |
 |:---|:---|---:|---:|---:|---:|
-| Chromium 156.0.8078.4 | off | 24 | 47 | 24 | 6 |
+| Chromium 156.0.8078.4 | off | 25 | 44 | 22 | 12 |
 | Chromium 156.0.8078.4 | on | 0 | 0 | 0 | 0 |
-| Firefox 157.0 | off | 0 | 2 | 2 | 3 |
+| Firefox 157.0 | off | 5 | 1 | 3 | 4 |
 | Firefox 157.0 | on | 0 | 0 | 0 | 0 |
-| WebKit 27.2 | off | 0 | 0 | 1 | 1 |
+| WebKit 27.2 | off | 0 | 1 | 6 | 1 |
 | WebKit 27.2 | on | 0 | 0 | 0 | 0 |
 
 The page keeps its data in the browser's local storage, which a browser writes to
@@ -344,10 +344,10 @@ disk with a delay. Chromium's can exceed a minute. Since 0.3.1, the page also
 writes each answer to a journal in IndexedDB and puts back what is missing when
 it is next opened. The runs without the journal hide IndexedDB from the page. The
 dataset held about 100 further words in the first three columns and about 500 in
-the last. The counts depend on timing and differ a little from run to run.
+the last. The counts depend on timing and differ from run to run.
 
 A rating given at the very moment of a crash can still be lost. In separate trials
-with the journal on, WebKit lost the last rating in three of six runs when it was
+with the journal on, WebKit lost the last rating in five of eight runs when it was
 killed about 20 milliseconds after it. A loss of power, which also takes what the
 operating system had not yet written, was not tested.
 

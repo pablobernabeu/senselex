@@ -12,13 +12,14 @@
 // milliseconds after the last rating. The loss depends on the moment, since a
 // browser writes to disk at intervals, and may depend on the size of the dataset,
 // since the page stores it as one value. The study link names no Atlas, so
-// nothing leaves the device. The ratings are made up.
+// nothing leaves the device. The ratings are made up. That the kill reaches every
+// process of the browser was checked on Windows only.
 //
 // Run from the repository root, with Playwright and its browsers installed:
 //   node validation/browser_crash.mjs            (all three browsers, about 10 minutes)
 //   node validation/browser_crash.mjs firefox    (one of them, results on screen only)
 // Writes validation/browser-crash-results.json. The counts depend on timing and
-// differ a little from run to run, so npm run verify leaves this file out.
+// differ from run to run, so npm run verify leaves this file out.
 
 import process from 'node:process';
 import http from 'node:http';
@@ -113,8 +114,9 @@ async function crash(name, extraWords, seconds, delay, journal) {
   await pause(3000);
 
   ({ context, page } = await open());
-  // The page puts answers back from the journal just after it has loaded.
-  await page.waitForFunction((n) => JSON.parse(localStorage.getItem('senselex.dataset.v5')).ratings.length >= n, before.ratings.length, { timeout: 5000 }).catch(() => {});
+  // The page puts answers back from the journal just after it has loaded. A further
+  // transaction on the journal ends only once that is done.
+  await page.evaluate(() => inJournal((store) => store.count()));
   const after = await stored(page);
   await context.close();
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
