@@ -6,7 +6,7 @@ This folder holds `index.html`, a self-contained web page for building, collecti
 
 You can draw a study set from a word bank by choosing a language, how many words you want and the frequency range, and for English the concreteness range as well. The builder takes words at even steps through the bank words that match your ranges, ordered by frequency, or all of them when no more match than you asked for. The same settings therefore always give the same words.
 
-You can then run a sensorimotor rating session or a free-naming session. A rating session presents each word and records its strength on the eleven perceptual and action channels of the Lancaster protocol, and a naming session records the name a participant gives for each item. Both present a language's items in the order of the word list, so every participant sees them in the same order. The prompt can be read aloud through the browser's speech synthesis for participants who do not read, including children and people with reading difficulty.
+You can then run a sensorimotor rating session or a free-naming session. A rating session presents each word and records its strength on the eleven perceptual and action channels of the Lancaster protocol, and a naming session records the name a participant gives for each item. Both present a language's items in the order of the word list, so every participant sees them in the same order. Ratings are whole or half numbers from 0 to 5, and any other entry is refused with a message. The prompt can be read aloud through the browser's speech synthesis for participants who do not read, including children and people with reading difficulty.
 
 'Next' moves on without recording anything. 'Don't know this word', or 'No name given' in a naming session, records the item as unknown. An unknown item counts towards finishing the session but never enters the norms, and answering it later replaces the record. A session made of nothing but unknown items does not finish. Items recorded as unknown stay on the device, because a study link with an Atlas address submits only ratings. Every record this page saves carries the SenseLex release that saved it, but the Atlas does not keep the release.
 
@@ -110,6 +110,12 @@ one exception, which you control, is a study link that names an Atlas address.
 Such a link submits ratings to that Atlas as they are saved, and the page states
 this on screen. There is otherwise no upload, no account and no tracking. Export
 the data to move them elsewhere.
+
+A browser usually gives a page about five million characters of storage, enough
+for some 16,000 ratings on all eleven channels. When a change cannot be stored,
+a warning stays at the top of the page until a save succeeds. Export the dataset
+before closing the page then, because the changes since the last successful save
+are in memory only.
 
 ## Relation to the full Atlas
 

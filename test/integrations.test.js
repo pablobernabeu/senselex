@@ -88,8 +88,12 @@ function fakeDisplay(values = {}) {
   const node = (selector) => {
     if (!nodes.has(selector)) {
       const listeners = {};
+      const value = values[selector.replace('#sx-', '')] ?? '';
       nodes.set(selector, {
-        value: values[selector.replace('#sx-', '')] ?? '',
+        value,
+        // As a browser judges <input type="number" min="0" max="5" step="0.5">.
+        validity: { valid: value === '' || (Number(value) >= 0 && Number(value) <= 5 && Number(value) * 2 % 1 === 0) },
+        focus() {},
         textContent: '',
         addEventListener: (type, fn) => { listeners[type] = fn; },
         click: () => listeners.click(),
@@ -113,7 +117,7 @@ function runTrial(values) {
 }
 
 test('plugin version 2 marks trials collected under the Lancaster wording', () => {
-  assert.equal(loadPlugin().info.version, '2.0.1');
+  assert.equal(loadPlugin().info.version, '2.0.2');
 });
 
 test('a saved trial carries its ratings and dont_know false', () => {
@@ -137,6 +141,15 @@ test('saving with no rating asks for one and does not end the trial', () => {
   display.node('#sx-save').click();
   assert.equal(finished.length, 0);
   assert.match(display.node('#sx-msg').textContent, /at least one rating/);
+});
+
+test('an entry off the scale is refused, not dropped', () => {
+  for (const entry of ['6', '-1', '55', '2.37']) {
+    const { display, finished } = runTrial({ smell: '5', taste: entry });
+    display.node('#sx-save').click();
+    assert.equal(finished.length, 0, `${entry} was accepted`);
+    assert.match(display.node('#sx-msg').textContent, /^By tasting: enter a whole or half number/);
+  }
 });
 
 test('the plugin shows the word, language and direction as text', () => {

@@ -115,6 +115,7 @@
       <p>A study link preconfigures a session through the address, so a recruitment platform such as Prolific can send participants straight into a task: <span class="pill">?lang=spa&amp;task=rating</span> selects the language and task, <span class="pill">&amp;cc=CODE</span> shows a Return to Prolific button when every item is done and <span class="pill">&amp;atlas=…&amp;token=…</span> submits ratings to a hosted Atlas. Prolific's own PROLIFIC_PID, STUDY_ID and SESSION_ID parameters are read automatically.</p>
     </details>
     <div class="bar" id="statusbar"></div>
+    <div id="save-warning" role="alert"></div>
   </header>
 
   <nav id="tabs" role="tablist" aria-label="Sections">
@@ -396,7 +397,19 @@
   function load(){ try { const raw=localStorage.getItem(KEY); data = raw ? JSON.parse(raw) : defaultDataset(); } catch { data=defaultDataset(); }
     if (!data || !Array.isArray(data.languages)) data=defaultDataset();
     for (const k of ["languages","items","ratings","responses","skips"]) if (!Array.isArray(data[k])) data[k]=[]; }
-  function save(){ try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { flash("manage","Could not save to this browser's storage; the dataset may be too large. Export your data to be safe.","warn"); } renderStatus(); }
+  // The page keeps the whole dataset in memory and writes it back whole, so a
+  // second tab holding an older copy would erase what the first had saved. Every
+  // change therefore starts with refresh(), which takes in what other tabs have
+  // stored. Reading, changing and writing happen in one go, with nothing awaited
+  // between them. After a failed save, the copy in memory is the only complete
+  // one, so it is not replaced until a save succeeds. The failure is shown on
+  // every tab until then, because the person collecting may never open the tab
+  // on which the other messages appear.
+  let unsaved=false;
+  function refresh(){ if (!unsaved) load(); }
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(data)); unsaved=false; } catch { unsaved=true; }
+    $("#save-warning").replaceChildren(...(unsaved ? [el("div",{className:"msg warn",textContent:"The latest changes could not be saved: this browser's storage is full or closed to this page. They are lost if the page is closed. Under Build & manage, choose Export dataset (JSON) now."})] : []));
+    renderStatus(); }
 
   // ----- Helpers -----
   const $ = s => document.querySelector(s);
@@ -404,11 +417,12 @@
   // Languages are always presented in alphabetical order by name, so the dropdowns
   // and the management table stay predictable however the stored order was built up.
   const languagesSorted = () => [...data.languages].sort((a,b)=>a.name.localeCompare(b.name));
-  function fillLangSelect(sel){ const cur=sel.value; sel.replaceChildren(); for (const l of languagesSorted()) sel.append(el("option",{value:l.code,textContent:`${l.name} (${l.code})`})); if (cur && data.languages.some(l=>l.code===cur)) sel.value=cur; }
+  function fillLangSelect(sel, offered=()=>true){ const cur=sel.value; sel.replaceChildren(); for (const l of languagesSorted().filter(offered)) sel.append(el("option",{value:l.code,textContent:`${l.name} (${l.code})`})); if (cur && data.languages.some(l=>l.code===cur)) sel.value=cur; }
   const itemsFor = code => data.items.filter(i=>i.language===code);
   function featureOf(code,conceptId,word){ const it=data.items.find(i=>i.language===code&&i.conceptId===conceptId&&i.word===word); return it ? {band:it.concreteness||"", conc:it.concretenessValue, freq:it.frequency} : {band:"",conc:undefined,freq:undefined}; }
 
-  function flash(view, text, kind="ok"){ if (view!=="manage") return; const host=$("#m-msg"); const m=el("div",{className:`msg ${kind}`,textContent:text}); host.replaceChildren(m); setTimeout(()=>{ if (host.contains(m)) host.removeChild(m); },4500); }
+  // No success is announced for a change that could not be saved.
+  function flash(view, text, kind="ok"){ if (view!=="manage"||(unsaved&&kind==="ok")) return; const host=$("#m-msg"); const m=el("div",{className:`msg ${kind}`,textContent:text}); host.replaceChildren(m); setTimeout(()=>{ if (host.contains(m)) host.removeChild(m); },4500); }
 
   // ----- Study links (recruitment and hosted-Atlas integration) -----
   // A study link preconfigures the session through URL parameters, so a
@@ -450,14 +464,17 @@
       const headers = {"Content-Type":"application/json"};
       if (STUDY.token) headers.Authorization = "Bearer "+STUDY.token;
       const res = await fetch(STUDY.atlas+"/v1/sync",{method:"POST",headers,body:JSON.stringify({records})});
-      if (res.ok){ for (const r of pending){ delete r.pending; delete r.rejected; } STUDY.authFailed=false; save(); }
+      // The dataset may have been read again during the request, so the records
+      // sent are found by id.
+      refresh(); const ids=new Set(pending.map(r=>r.id)), sent=data.ratings.filter(r=>ids.has(r.id));
+      if (res.ok){ for (const r of sent){ delete r.pending; delete r.rejected; } STUDY.authFailed=false; save(); }
       else if (res.status===401){ STUDY.authFailed=true; }
       else if (res.status>=400 && res.status<500 && res.status!==429){
         // A rejected batch is flagged but stays pending, so the interface never
         // reports refused ratings as submitted and a fixed server configuration
         // picks them up on the next attempt. The data stays safe on the device
         // either way.
-        for (const r of pending) r.rejected=true;
+        for (const r of sent) r.rejected=true;
         save();
       }
     } catch {}
@@ -534,6 +551,7 @@
   const skipKey = (task,i) => task==="rating" ? i.conceptId+"|"+i.word : i.conceptId;
   const skippedSet = (task,code,p) => new Set(data.skips.filter(s=>s.task===task&&s.language===code&&s.participant===p).map(s=>skipKey(task,s)));
   function recordSkip(task,code,p,item,answered){
+    refresh();
     if (answered || skippedSet(task,code,p).has(skipKey(task,item))) return;
     const rec={id:uuid(),task,language:code,conceptId:item.conceptId,participant:p,source:"browser",ts:Date.now(),appVersion:APP_VERSION};
     if (task==="rating") rec.word=item.word;
@@ -565,23 +583,22 @@
     if (collectIndex>=items.length) collectIndex=0;
     const item=items[collectIndex];
 
+    // The cue of a naming item is its gloss. That is the word itself for a word
+    // drawn from a bank, and an English gloss for a core word.
+    const cueLang = task==="rating" || item.gloss===item.word ? code : "eng";
     const stim=el("div",{className:"stimulus"});
-    if (task==="rating"){ const w=el("div",{className:"word",textContent:item.word}); w.setAttribute("dir","auto"); w.lang=code; stim.append(w); }
-    else { stim.append(el("div",{className:"word",textContent:item.gloss})); }
-    const meta=[item.conceptId];
-    if (item.concreteness) meta.push(item.concreteness+" concreteness"+(typeof item.concretenessValue==="number"?` (${item.concretenessValue})`:""));
-    if (typeof item.frequency==="number") meta.push("Zipf "+item.frequency);
-    meta.push(`item ${collectIndex+1} of ${items.length}`, `${doneCount} done by ${participant}`+(skippedCount?` (${skippedCount} skipped as unknown)`:""));
+    const cue=el("div",{className:"word",textContent:task==="rating"?item.word:item.gloss}); cue.setAttribute("dir","auto"); cue.lang=cueLang; stim.append(cue);
+    // The rater sees no concept id, concreteness or frequency. The id can be an
+    // English translation, and a published concreteness mean could sway a rating.
+    // All three are listed under Build & manage.
+    const meta=[`item ${collectIndex+1} of ${items.length}`, `${doneCount} done by ${participant}`+(skippedCount?` (${skippedCount} skipped as unknown)`:"")];
     stim.append(el("span",{className:"gloss",textContent:meta.join(" · ")}));
     area.append(stim);
 
     const controls=el("div",{className:"inline"});
     controls.append(el("button",{className:"ghost",type:"button",textContent:"◀ Previous",onclick:()=>{ collectIndex=(collectIndex-1+items.length)%items.length; renderCollect(); }}));
-    // Rating reads the word in its own language; naming reads the English cue. The
-    // button appears only if a voice exists for whichever language is being read.
-    const speakCode = task==="rating" ? code : "eng";
-    const speakText = task==="rating" ? item.word : item.gloss;
-    if (hasVoiceFor(speakCode)) controls.append(el("button",{className:"ghost",type:"button",textContent:"🔊 Read aloud",onclick:()=>speak(speakText, speakCode)}));
+    // The button appears only if a voice exists for the language being read.
+    if (hasVoiceFor(cueLang)) controls.append(el("button",{className:"ghost",type:"button",textContent:"🔊 Read aloud",onclick:()=>speak(cue.textContent, cueLang)}));
     controls.append(el("button",{className:"ghost",type:"button",textContent:"Next ▶",onclick:()=>{ collectIndex=(collectIndex+1)%items.length; renderCollect(); }}));
     // Moving on records nothing. Only this button records the item as unknown, and
     // it is offered only while the item is neither answered nor already recorded.
@@ -592,7 +609,8 @@
     area.append(controls);
 
     if (task==="rating"){
-      const existing=data.ratings.find(r=>r.language===code&&r.participant===participant&&r.conceptId===item.conceptId&&r.word===item.word);
+      const saved=()=>data.ratings.find(r=>r.language===code&&r.participant===participant&&r.conceptId===item.conceptId&&r.word===item.word);
+      const existing=saved();
       const grid=el("div",{className:"rating-grid"}), inputs={};
       for (const dim of ALL){ const id="cr-"+dim; const inp=el("input",{type:"number",id,min:"0",max:"5",step:"0.5",inputMode:"decimal"});
         if (existing && typeof existing.dims[dim]==="number") inp.value=existing.dims[dim];
@@ -601,19 +619,26 @@
       area.append(grid);
       const btn=el("button",{className:"act",type:"button",textContent:existing?"Update and next":"Save and next"}); area.append(btn);
       function saveRating(){ const dims={}; let any=false;
-        for (const dim of ALL){ const v=inputs[dim].value; if (v!==""){ const n=Number(v); if (isFinite(n)&&n>=0&&n<=5){ dims[dim]=n; any=true; } } }
+        // An entry off the scale is refused. Dropping it would record a blank,
+        // which means that no judgement was given.
+        const wrong=ALL.find(dim=>!inputs[dim].validity.valid);
+        if (wrong){ $("#c-help").textContent=`${RATING_LABELS[wrong]}: enter a whole or half number from 0 to 5, or clear the field.`; inputs[wrong].focus(); return; }
+        for (const dim of ALL){ const v=inputs[dim].value; if (v!==""){ dims[dim]=Number(v); any=true; } }
         if (!any){ $("#c-help").textContent="Enter at least one rating between 0 and 5 before saving."; return; }
+        refresh(); const existing=saved();
         if (existing){ existing.dims=dims; existing.ts=Date.now(); existing.appVersion=APP_VERSION; } else data.ratings.push(stamp({id:uuid(),language:code,conceptId:item.conceptId,word:item.word,participant,dims,source:"browser",ts:Date.now()}));
         clearSkip("rating",code,participant,item);
         save(); if (STUDY.atlas) flushSync(); collectIndex=(collectIndex+1)%items.length; renderCollect(); }
       btn.onclick=saveRating;
     } else {
-      const existing=data.responses.find(r=>r.language===code&&r.participant===participant&&r.conceptId===item.conceptId);
+      const saved=()=>data.responses.find(r=>r.language===code&&r.participant===participant&&r.conceptId===item.conceptId);
+      const existing=saved();
       const inp=el("input",{type:"text",id:"cn-name",placeholder:"name given",autocomplete:"off"}); inp.setAttribute("dir","auto"); inp.lang=code; if (existing) inp.value=existing.name;
       area.append(el("label",{htmlFor:"cn-name",textContent:"Name"}), inp);
       const btn=el("button",{className:"act",type:"button",textContent:existing?"Update and next":"Save and next"}); area.append(el("div",{},[btn]));
       function saveName(){ const name=inp.value.trim(); if (!name){ $("#c-help").textContent="Type a name before saving."; return; }
         const length=name.split(/\s+/).filter(Boolean).length;
+        refresh(); const existing=saved();
         if (existing){ existing.name=name; existing.length=length; existing.ts=Date.now(); existing.appVersion=APP_VERSION; } else { const rec={id:uuid(),language:code,conceptId:item.conceptId,cue:item.gloss,name,length,participant,source:"browser",ts:Date.now(),appVersion:APP_VERSION}; if (STUDY.sid) rec.study=STUDY.sid; if (STUDY.ses) rec.session=STUDY.ses; data.responses.push(rec); }
         clearSkip("naming",code,participant,item);
         save(); collectIndex=(collectIndex+1)%items.length; renderCollect(); }
@@ -732,7 +757,7 @@
 '  document.body.appendChild(a); a.click(); a.remove();',
 '}',
 'var SenselexRatingPlugin = (function(){',
-'  var info = { name: "senselex-rating", version: "2.0.1",',
+'  var info = { name: "senselex-rating", version: "2.0.2",',
 '    parameters: { word:{type:"STRING"}, concept_id:{type:"STRING"}, direction:{type:"STRING", default:"ltr"} },',
 '    data: { concept_id:{type:"STRING"}, word:{type:"STRING"}, dims:{type:"OBJECT"}, dont_know:{type:"BOOL"}, rt:{type:"INT"} } };',
 '  function P(jsPsych){ this.jsPsych = jsPsych; }',
@@ -748,8 +773,9 @@
 '    el.innerHTML = h;',
 '    document.getElementById("sx-save").addEventListener("click", function(){',
 '      var dims = {}, any = false;',
-'      for (var i=0;i<SENSELEX.dims.length;i++){ var d=SENSELEX.dims[i], v=document.getElementById("sx-"+d).value;',
-'        if (v!==""){ var n=Number(v); if (isFinite(n)&&n>=0&&n<=5){ dims[d]=n; any=true; } } }',
+'      for (var i=0;i<SENSELEX.dims.length;i++){ var d=SENSELEX.dims[i], input=document.getElementById("sx-"+d), v=input.value;',
+'        if (!input.validity.valid){ document.getElementById("sx-msg").textContent = SENSELEX.labels[d]+": enter a whole or half number from 0 to 5, or clear the field."; input.focus(); return; }',
+'        if (v!==""){ dims[d]=Number(v); any=true; } }',
 '      if (!any){ document.getElementById("sx-msg").textContent = "Enter at least one rating between 0 and 5 before saving."; return; }',
 '      el.innerHTML = "";',
 '      jsPsych.finishTrial({ concept_id: trial.concept_id, word: trial.word, dims: dims, dont_know: false, rt: Math.round(performance.now()-t0) });',
@@ -806,25 +832,19 @@
   function renderBuilder(){
     const panel=document.querySelector(".panel");
     if (!bankTotal){ $("#bank-help").textContent="The word banks are not loaded (words.js is missing). You can still add items by hand below."; if (panel) panel.style.display="none"; return; }
-    fillLangSelect($("#b-language"));
+    // Only languages with a word bank are offered. The others have none because
+    // wordfreq has no data for them or, for Arabic, Hebrew, Tamil, Vietnamese,
+    // Turkish and Japanese, because a repeated curation audit found that the
+    // derived bank still held too much non-content material (proper nouns, foreign
+    // intrusions, unresolved inflected forms) to ship; see data/README.md. Listing
+    // them would let the menu, which opens on its first language, start on one
+    // that has nothing to draw from.
+    fillLangSelect($("#b-language"), l=>bankFor(l.code).length>0);
     const code=builderLang();
-    if (!BANKS[code]){
-      // No frequency bank for this language. For a built-in language, either
-      // wordfreq has no data for it, or (for Arabic, Hebrew, Tamil, Vietnamese,
-      // Turkish and Japanese) a repeated curation audit found the derived bank
-      // still held too much non-content material (proper nouns, foreign
-      // intrusions, unresolved inflected forms) to ship. Its starter set holds the
-      // small, hand-checked core word list instead, which Collect presents and
-      // Explore shows once rated; see data/README.md for the audit figures. A
-      // language added under Languages has no core words and starts with no items.
-      $("#bank-help").textContent="This language has no frequency bank to draw from here. The built-in languages without a bank either lack frequency data or failed a curation check, and they start with a small, hand-checked set of core words in Collect. A language you add under Languages starts with no items. Add further items by hand below.";
-      if (panel) panel.style.display="none";
-      return;
-    }
     if (panel) panel.style.display="";
     const hasC=bankHasConc(code);
     for (const id of ["#b-cmin","#b-cmax"]) $(id).disabled = !hasC;
-    $("#bank-help").innerHTML = `Draw a sample of words from a frequency bank, controlling word frequency${hasC?" and concreteness":""}. Frequency is on the Zipf scale (about 1 for rare words to 7 for the commonest)${hasC?", and concreteness runs from 1 (abstract) to 5 (concrete)":". Concreteness ratings are available for English only, so the concreteness limits do not apply to this language"}. Words are taken at even steps through the bank words that match the ranges, ordered by frequency, or all of them when no more match than the number asked for, so the same ranges and number always give the same words. The sample is added to the end of the items for the chosen language, ready to rate or name in Collect, and a word appears in Explore once it has been rated.`;
+    $("#bank-help").innerHTML = `Draw a sample of words from a frequency bank, controlling word frequency${hasC?" and concreteness":""}. Frequency is on the Zipf scale (about 1 for rare words to 7 for the commonest)${hasC?", and concreteness runs from 1 (abstract) to 5 (concrete)":". Concreteness ratings are available for English only, so the concreteness limits do not apply to this language"}. Words are taken at even steps through the bank words that match the ranges, ordered by frequency, or all of them when no more match than the number asked for, so the same ranges and number always give the same words. The sample is added to the end of the items for the chosen language, ready to rate or name in Collect, and a word appears in Explore once it has been rated. A language missing from this menu has no word bank: a built-in one starts with a small, hand-checked set of core words in Collect, and one you add under Languages starts with no items. Add further items by hand below.`;
     const m=bankMatches();
     $("#b-match").textContent = `${m.length} of ${bankFor(code).length} bank words match the current ranges.`;
   }
@@ -833,6 +853,7 @@
     const count=Math.max(1,Math.min(500,Number($("#b-count").value)||40));
     const m=bankMatches();
     if (!m.length){ flash("manage","No bank words match those ranges. Widen the frequency"+(bankHasConc(code)?" or concreteness":"")+" limits.","warn"); return; }
+    refresh();
     const chosen=evenSample(m, count);
     const have=new Set(data.items.filter(i=>i.language===code).map(i=>i.conceptId+"|"+i.word));
     let added=0;
@@ -847,13 +868,13 @@
     const filter=$("#m-filter").value.trim().toLowerCase();
     const nameOf=code=>(data.languages.find(l=>l.code===code)||{}).name||"";
     const host=$("#m-items"); host.replaceChildren();
-    const shown=data.items.map((it,idx)=>({it,idx})).filter(({it})=> !filter || [it.language,nameOf(it.language),it.conceptId,it.gloss,it.word].some(v=>String(v).toLowerCase().includes(filter)));
+    const shown=data.items.filter(it=> !filter || [it.language,nameOf(it.language),it.conceptId,it.gloss,it.word].some(v=>String(v).toLowerCase().includes(filter)));
     host.append(el("p",{className:"help",textContent:`${shown.length} of ${data.items.length} items shown.`}));
     if (!shown.length){ host.append(el("p",{className:"empty",textContent:"No items match."})); }
     else { const tbl=el("table"); tbl.append(el("thead",{},el("tr",{},["Language","Concept","Gloss","Word","Conc.","Zipf",""].map(h=>el("th",{textContent:h})))));
       const tb=el("tbody");
-      for (const {it,idx} of shown.slice(0,400)){ const w=el("td",{className:"word",textContent:it.word}); w.setAttribute("dir","auto");
-        const del=el("button",{className:"ghost",type:"button",title:"Remove this word from your list on this device only. Nothing is shared, and saved ratings are kept.",textContent:"Remove",onclick:()=>{ data.items.splice(idx,1); save(); renderManage(); refreshSelectors(); }});
+      for (const it of shown.slice(0,400)){ const w=el("td",{className:"word",textContent:it.word}); w.setAttribute("dir","auto");
+        const del=el("button",{className:"ghost",type:"button",title:"Remove this word from your list on this device only. Nothing is shared, and saved ratings are kept.",textContent:"Remove",onclick:()=>{ refresh(); const at=data.items.findIndex(i=>i.language===it.language&&i.conceptId===it.conceptId&&i.word===it.word); if (at>=0) data.items.splice(at,1); save(); renderManage(); refreshSelectors(); }});
         tb.append(el("tr",{},[el("td",{textContent:it.language}),el("td",{textContent:it.conceptId}),el("td",{textContent:it.gloss}),w,el("td",{textContent:typeof it.concretenessValue==="number"?it.concretenessValue:(it.concreteness||"")}),el("td",{textContent:typeof it.frequency==="number"?it.frequency:""}),el("td",{},[del])])); }
       tbl.append(tb); host.append(el("div",{className:"table-wrap"},[tbl]));
       if (shown.length>400) host.append(el("p",{className:"help",textContent:"Showing the first 400. Filter to narrow the list."}));
@@ -867,8 +888,8 @@
   function addItem(){ const language=$("#m-lang").value, conceptId=$("#m-concept").value.trim().toUpperCase(), gloss=$("#m-gloss").value.trim(), word=$("#m-word").value.trim(), concreteness=$("#m-conc").value;
     if (!ID_RE.test(conceptId)){ flash("manage","Concept id may use letters, digits and -_.: only, without combining marks such as Devanagari vowel signs.","warn"); return; }
     if (!gloss||!word){ flash("manage","Gloss and word are both required.","warn"); return; }
-    data.items.push({language,conceptId,gloss,word,concreteness}); save(); $("#m-concept").value=$("#m-gloss").value=$("#m-word").value=""; renderManage(); refreshSelectors(); flash("manage","Item added.","ok"); }
-  function importItems(){ const text=$("#m-bulk").value.trim(); if (!text) return; let added=0,skipped=0;
+    refresh(); data.items.push({language,conceptId,gloss,word,concreteness}); save(); $("#m-concept").value=$("#m-gloss").value=$("#m-word").value=""; renderManage(); refreshSelectors(); flash("manage","Item added.","ok"); }
+  function importItems(){ const text=$("#m-bulk").value.trim(); if (!text) return; let added=0,skipped=0; refresh();
     for (const line of text.split(/\r?\n/)){ const parts=line.split(",").map(s=>s.trim()); if (parts.length<4){ if (line.trim()) skipped++; continue; }
       const language=parts[0], conceptId=(parts[1]||"").toUpperCase(), gloss=parts[2], word=parts[3], concreteness=["high","medium","low"].includes((parts[4]||"").toLowerCase())?parts[4].toLowerCase():"";
       if (!data.languages.some(l=>l.code===language)||!ID_RE.test(conceptId)||!gloss||!word){ skipped++; continue; }
@@ -876,12 +897,14 @@
     save(); $("#m-bulk").value=""; renderManage(); refreshSelectors(); flash("manage",`Added ${added} item(s)${skipped?`, skipped ${skipped} that did not parse or named an unknown language`:""}.`, skipped?"warn":"ok"); }
   function addLang(){ const code=$("#m-newcode").value.trim().toLowerCase(), name=$("#m-newname").value.trim(), script=$("#m-newscript").value.trim()||"Latin", direction=$("#m-newdir").value;
     if (!ID_RE.test(code)||!name){ flash("manage","A code and a name are required.","warn"); return; }
+    refresh();
     if (data.languages.some(l=>l.code===code)){ flash("manage","That language code already exists.","warn"); return; }
     data.languages.push({code,name,script,direction,family:"added"}); save(); $("#m-newcode").value=$("#m-newname").value=$("#m-newscript").value=""; renderManage(); refreshSelectors(); flash("manage","Language added.","ok"); }
 
   function exportData(){ downloadBlob(JSON.stringify({...data, exportedWith:"SenseLex "+APP_VERSION},null,2),"application/json",`senselex-dataset-${new Date().toISOString().slice(0,10)}.json`); }
   function importData(file){ const reader=new FileReader();
     reader.onload=()=>{ try { const inc=JSON.parse(reader.result); if (!inc||!Array.isArray(inc.languages)) throw new Error("shape");
+      refresh();
       const seenL=new Set(data.languages.map(l=>l.code)); for (const l of inc.languages||[]) if (!seenL.has(l.code)) data.languages.push(l);
       const ik=i=>i.language+"|"+i.conceptId+"|"+i.word; const seenI=new Set(data.items.map(ik)); for (const i of inc.items||[]) if (!seenI.has(ik(i))) data.items.push(i);
       const seenR=new Set(data.ratings.map(r=>r.id)); for (const r of inc.ratings||[]) if (!seenR.has(r.id)) data.ratings.push(r);
@@ -904,7 +927,7 @@
     // Every channel is rated, with 0 where a word is not experienced, as the
     // instructions ask, so the sample's exclusivity is what real ratings would give.
     const full = dims => Object.fromEntries(ALL.map(d=>[d, typeof dims[d]==="number" ? dims[d] : 0]));
-    let added=0;
+    let added=0; refresh();
     for (const [language,conceptId,word,vectors] of ex){ if (!data.items.some(i=>i.language===language&&i.conceptId===conceptId&&i.word===word)) data.items.push({language,conceptId,gloss:word,word,concreteness:displayBand(conceptId==="JUSTICE"?1.5:conceptId==="WATER"?4.5:4)});
       vectors.forEach((dims,i)=>{ const id=`sample-${language}-${conceptId}-${i}`; if (!data.ratings.some(r=>r.id===id)){ data.ratings.push({id,language,conceptId,word,participant:`S${i+1}`,dims:full(dims),source:"sample",ts:Date.now(),appVersion:APP_VERSION}); added++; } }); }
     const names=[["eng","SMOKE",["smoky","burnt","bonfire","acrid","woody","sharp"]],["eng","ROSE",["floral","floral","sweet","floral","perfume","floral"]]];

@@ -54,7 +54,7 @@ var jsPsychSenselexRating = (function (jspsych) {
 
   var info = {
     name: 'senselex-rating',
-    version: '2.0.1',
+    version: '2.0.2',
     parameters: {
       /** The word to rate, displayed as the stimulus and shown as text. */
       word: { type: jspsych.ParameterType.STRING, default: undefined },
@@ -137,11 +137,16 @@ var jsPsychSenselexRating = (function (jspsych) {
       var any = false;
       for (var i = 0; i < dims.length; i++) {
         var d = dims[i];
-        var raw = display_element.querySelector('#sx-' + d).value;
-        if (raw !== '') {
-          var n = Number(raw);
-          if (isFinite(n) && n >= 0 && n <= 5) { values[d] = n; any = true; }
+        var input = display_element.querySelector('#sx-' + d);
+        // An entry off the scale is refused. Dropping it would record a blank,
+        // which means that no judgement was given.
+        if (!input.validity.valid) {
+          display_element.querySelector('#sx-msg').textContent =
+            (LABELS[d] || d) + ': enter a whole or half number from 0 to 5, or clear the field.';
+          input.focus();
+          return;
         }
+        if (input.value !== '') { values[d] = Number(input.value); any = true; }
       }
       if (!any) {
         display_element.querySelector('#sx-msg').textContent =

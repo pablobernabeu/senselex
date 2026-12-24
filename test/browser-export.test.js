@@ -69,6 +69,7 @@ function fakeBrowser() {
         const listeners = {};
         nodes.set(id, {
           value: '',
+          validity: { valid: true },
           textContent: '',
           addEventListener: (type, fn) => { listeners[type] = fn; },
           click: () => listeners.click(),
