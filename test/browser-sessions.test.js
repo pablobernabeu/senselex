@@ -3,7 +3,8 @@
 // script (Hebrew, its six core words). A scripted participant opens a study link,
 // and the session is interrupted as a real one can be:
 //
-//   1. the first words are rated with a connection
+//   1. the first words are rated with a connection, which fails once after the
+//      Atlas has stored a rating and before the browser learns of it
 //   2. the browser loses its connection, more words are rated, one of them is
 //      changed, and the browser is closed before the connection is back
 //   3. the browser is opened again while the Atlas is off the network, and more
@@ -13,7 +14,8 @@
 //
 // The ratings entered are then compared, value by value, with those stored in the
 // browser, those in the exported dataset, those in the trial-level CSV and those
-// the Atlas received. Every fifth word is typed on the keyboard, and the other
+// the Atlas received. A value agrees only if it also has the participant, the
+// language, the concept and the word it was entered for. Every fifth word is typed on the keyboard, and the other
 // entries are set by the script. Two English words and one Hebrew word are recorded as
 // unknown, and some channels are left blank, so that both are followed too. The
 // values are made up, by a fixed rule, and no person took part.
@@ -72,9 +74,10 @@ const madeUpRating = (wordIndex) => Object.fromEntries(
   ALL_DIMENSIONS.map((d, i) => [d, madeUpValue(wordIndex, i)]).filter(([, v]) => v !== null),
 );
 
-// 'word|channel' -> value, the form in which the five records are compared.
-const flat = (pairs) => new Map(pairs.flatMap(([word, dims]) =>
-  Object.entries(dims).filter(([, v]) => v !== null && v !== undefined).map(([d, v]) => [`${word}|${d}`, v])));
+// 'participant|language|concept|word|channel' -> value, the form in which the
+// five records are compared.
+const flat = (pairs) => new Map(pairs.flatMap(([label, dims]) =>
+  Object.entries(dims).filter(([, v]) => v !== null && v !== undefined).map(([d, v]) => [[...label, d].join('|'), v])));
 
 // How a record of the ratings differs from what was entered.
 function compare(entered, found, rows) {
@@ -93,7 +96,8 @@ async function runSession(engine, { code, language, direction, unknown }) {
   const host = await servePage();
   const origin = `http://127.0.0.1:${host.address().port}`;
   const atlas = await startTestServer({ SENSELEX_CORS_ORIGINS: origin, SENSELEX_RATE_MAX: '100000' });
-  const link = `${origin}/?lang=${code}&task=rating&cc=DONE&PROLIFIC_PID=5f00000000000000000000aa&STUDY_ID=S1`
+  const participant = '5f00000000000000000000aa';
+  const link = `${origin}/?lang=${code}&task=rating&cc=DONE&PROLIFIC_PID=${participant}&STUDY_ID=S1`
     + `&token=test-token&atlas=${encodeURIComponent(atlas.base)}`;
   const errors = [];
   let context = null;
@@ -116,7 +120,8 @@ async function runSession(engine, { code, language, direction, unknown }) {
       await page.click(`#c-area button:has-text("${(index - at + 1 + of) % of <= of / 2 ? 'Next' : 'Previous'}")`);
     }
   };
-  const settled = (text) => page.waitForFunction((t) => document.querySelector('#c-study').textContent.includes(t), text);
+  const settled = (text, limit = 30000) =>
+    page.waitForFunction((t) => document.querySelector('#c-study').textContent.includes(t), text, { timeout: limit });
   const download = async (button) => {
     const [file] = await Promise.all([page.waitForEvent('download'), page.click(button)]);
     return readFileSync(await file.path(), 'utf8');
@@ -160,11 +165,17 @@ async function runSession(engine, { code, language, direction, unknown }) {
     for (const item of items) atlas.repo.upsertConcept({ id: item.conceptId, gloss: item.gloss });
     const quarter = (n) => Math.round((items.length * n) / 4);
 
-    // 1. With a connection.
-    await answer(0, quarter(1));
+    // 1. With a connection. The Atlas stores the last of these ratings, but its
+    // answer is lost, so the browser has to send that rating again.
+    await answer(0, quarter(1) - 1);
     await settled('nothing waiting');
+    const failed = page.waitForEvent('requestfailed');
+    await page.route('**/v1/sync', async (route) => { await route.fetch(); await route.abort('connectionreset'); }, { times: 1 });
+    await answer(quarter(1) - 1, quarter(1));
+    await failed;
     const first = held();
     assert.equal(first, entered.size);
+    assert.equal(await waiting(), 1);
 
     // 2. Without one, to the point of closing the browser. A rating changed before
     // it has been submitted reaches the Atlas as changed.
@@ -173,7 +184,7 @@ async function runSession(engine, { code, language, direction, unknown }) {
     const changed = quarter(2) - 1;
     await enter(changed, { ...madeUpRating(changed), touch: 4.5 });
     const waitingWhenClosed = await waiting();
-    assert.equal(waitingWhenClosed, entered.size - first);
+    assert.equal(waitingWhenClosed, entered.size - first + 1);
     assert.equal(held(), first);
     // Playwright restores the connection just before it closes the browser, so the
     // Atlas goes off the network first.
@@ -192,17 +203,21 @@ async function runSession(engine, { code, language, direction, unknown }) {
     assert.equal(held(), first);
 
     // 4. The connection drops and returns, now with the Atlas, and the backlog goes
-    // out at once. The rest follows.
+    // out at once, before the page's next attempt 15 seconds after the last. The
+    // rest follows.
     await context.setOffline(true);
     await atlas.plugIn();
     await context.setOffline(false);
-    await settled('nothing waiting');
+    await settled('nothing waiting', 10000);
     assert.equal(held(), entered.size);
     await answer(quarter(3), items.length);
     await page.waitForFunction(() => /All ratings have been submitted/.test(document.querySelector('#c-area').textContent));
 
     // The five records of the session.
-    const wanted = flat([...entered]);
+    const conceptOf = new Map(items.map((i) => [i.word, i.conceptId]));
+    const wanted = flat([...entered].map(([word, dims]) => [[participant, code, conceptOf.get(word), word], dims]));
+    // The CSV holds text, so that an empty cell is not taken for a 0.
+    const asText = new Map([...wanted].map(([key, value]) => [key, String(value)]));
     const inBrowser = await stored();
     await page.click('#tabs button[data-view="manage"]');
     const dataset = JSON.parse(await download('#d-export'));
@@ -212,19 +227,20 @@ async function runSession(engine, { code, language, direction, unknown }) {
     const received = atlas.db.prepare('SELECT * FROM ratings').all();
     const rows = (pairs) => pairs.reduce((n, [, dims]) => n + Object.values(dims).filter((v) => v !== null).length, 0);
     const pairs = {
-      storedInBrowser: inBrowser.ratings.map((r) => [r.word, r.dims]),
-      exportedDataset: dataset.ratings.map((r) => [r.word, r.dims]),
-      trialLevelCsv: csv.map((cells) => [cells[3], { [cells[4]]: Number(cells[5]) }]),
-      receivedByAtlas: received.map((r) => [r.word, Object.fromEntries(ALL_DIMENSIONS.map((d) => [d, r[d]]))]),
+      storedInBrowser: inBrowser.ratings.map((r) => [[r.participant, r.language, r.conceptId, r.word], r.dims]),
+      exportedDataset: dataset.ratings.map((r) => [[r.participant, r.language, r.conceptId, r.word], r.dims]),
+      trialLevelCsv: csv.map((cells) => [cells.slice(0, 4), { [cells[4]]: cells[5] }]),
+      receivedByAtlas: received.map((r) => [[r.participant_ref, r.language_code, r.concept_id, r.word], Object.fromEntries(ALL_DIMENSIONS.map((d) => [d, r[d]]))]),
     };
-    const compared = Object.fromEntries(Object.entries(pairs).map(([name, list]) => [name, compare(wanted, flat(list), rows(list))]));
+    const compared = Object.fromEntries(Object.entries(pairs).map(([name, list]) =>
+      [name, compare(name === 'trialLevelCsv' ? asText : wanted, flat(list), rows(list))]));
     const unknownWords = unknown.map((i) => items[i].word).sort();
     const skips = [inBrowser, dataset].map((d) => d.skips.map((s) => s.word).sort());
 
     report.push({
       browser: engine.name(), language: code, direction,
       words: items.length, wordsRated: entered.size, wordsUnknown: unknown.length, valuesEntered: wanted.size,
-      ratedOffline: waitingWhenClosed, ...compared,
+      ratedOffline: waitingWhenClosed - 1, ...compared,
       unknownWordsKept: skips.every((list) => JSON.stringify(list) === JSON.stringify(unknownWords)),
     });
     for (const [name, result] of Object.entries(compared)) assert.deepEqual(result, AGREES(wanted.size), name);
