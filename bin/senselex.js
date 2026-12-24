@@ -13,7 +13,7 @@ const command = process.argv[2] || 'serve';
 
 if (command === 'serve') {
   const config = loadConfig();
-  const { server, auth } = createServer(config);
+  const { server, auth, close } = createServer(config);
   server.listen(config.port, config.host, () => {
     const where = `http://${config.host}:${config.port}`;
     process.stdout.write(`SenseLex Atlas listening on ${where}\n`);
@@ -35,7 +35,9 @@ if (command === 'serve') {
         : `Warning: every token in SENSELEX_API_TOKENS is also in SENSELEX_ADMIN_TOKENS, so no token can go in a study link without being able to change languages and concepts. Add a write token that is not in SENSELEX_ADMIN_TOKENS and use it in study links. ${ids}\n`);
     }
   });
-  const shutdown = () => server.close(() => process.exit(0));
+  // Closing the database folds SQLite's write-ahead log into the main file, so
+  // that the file alone holds every rating after a normal stop.
+  const shutdown = () => server.close(() => { close(); process.exit(0); });
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 } else if (command === 'seed') {

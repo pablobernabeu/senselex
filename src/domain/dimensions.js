@@ -34,8 +34,8 @@ export const RATING_MAX = 5;
 // The largest number of records one synchronisation request may carry. A full
 // batch of this size serialises to roughly 340 KB, comfortably inside the
 // default 1 MB body cap, and commits as a single transaction. Both the server
-// validator and the offline client read this constant, so the client always
-// slices to a size the server will accept.
+// validator and the offline client read this constant. A batch of long names can
+// still exceed the body cap, and the client then halves it.
 export const MAX_SYNC_BATCH = 1000;
 
 // Elicitation responses are coded in the tradition Majid et al. (2018,

@@ -45,11 +45,11 @@ export function createOfflineClient({ store, endpoint, token, fetchImpl = global
   // rather than a synchronous throw, which keeps the caller's error handling
   // uniform whether validation runs locally or on the server.
   async function enqueueRating(rating) {
-    const data = validateRating({ clientId: rating.clientId || newId(), ...rating });
+    const data = validateRating({ ...rating, clientId: rating.clientId || newId() });
     return store.add({ kind: 'rating', ...data });
   }
   async function enqueueResponse(response) {
-    const data = validateResponse({ clientId: response.clientId || newId(), ...response });
+    const data = validateResponse({ ...response, clientId: response.clientId || newId() });
     return store.add({ kind: 'response', ...data });
   }
 
@@ -81,22 +81,44 @@ export function createOfflineClient({ store, endpoint, token, fetchImpl = global
   // partway through keeps the progress already acknowledged and leaves the rest
   // queued. Records carry client-generated ids, so a slice that was committed
   // but whose response was lost is recognised as a duplicate on retry rather
-  // than stored twice.
+  // than stored twice. A slice that exceeds the server's limit on the size of a
+  // request (413) is halved and sent again, down to a single record.
   async function sync() {
     const records = await store.all();
     if (records.length === 0) return { received: 0, inserted: 0, duplicates: 0, batches: 0 };
 
     const totals = { received: 0, inserted: 0, duplicates: 0, batches: 0 };
-    for (let start = 0; start < records.length; start += MAX_SYNC_BATCH) {
-      const slice = records.slice(start, start + MAX_SYNC_BATCH);
-      const result = await sendBatch(slice);
-      await store.remove(slice.map((record) => record.clientId));
+    let size = MAX_SYNC_BATCH;
+    for (let start = 0; start < records.length;) {
+      const slice = records.slice(start, start + size);
+      let result;
+      try {
+        result = await sendBatch(slice);
+      } catch (error) {
+        if (error.status !== 413 || slice.length === 1) throw error;
+        size = Math.ceil(slice.length / 2);
+        continue;
+      }
+      await store.remove(await confirmedIds(slice));
+      start += slice.length;
       totals.received += result.received ?? slice.length;
       totals.inserted += result.inserted ?? 0;
       totals.duplicates += result.duplicates ?? 0;
       totals.batches += 1;
     }
     return totals;
+  }
+
+  // The ids to clear once a slice is confirmed. The server keeps ratings and
+  // naming responses apart, so one of each may share a clientId, while the store
+  // removes by id alone. An id that a record still to be sent also carries is
+  // therefore kept for now. Its confirmed record is sent once more, counted as a
+  // duplicate and cleared together with the other.
+  async function confirmedIds(slice) {
+    const key = (record) => `${record.kind}:${record.clientId}`;
+    const confirmed = new Set(slice.map(key));
+    const unsent = new Set((await store.all()).filter((record) => !confirmed.has(key(record))).map((record) => record.clientId));
+    return slice.map((record) => record.clientId).filter((id) => !unsent.has(id));
   }
 
   return { enqueueRating, enqueueResponse, pending, sync };

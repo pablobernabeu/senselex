@@ -11,9 +11,18 @@ function parseList(value) {
     .filter(Boolean);
 }
 
-function parseInteger(value, fallback) {
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) ? parsed : fallback;
+// A whole number written in digits, or the default when the variable is unset or
+// empty. Anything else stops the server. Number.parseInt would read 1e6 as 1 and
+// 60s as 60, and the server would run with a limit that nobody chose.
+function parseInteger(env, name, fallback, { min = 1, max = Number.MAX_SAFE_INTEGER } = {}) {
+  const text = String(env[name] ?? '').trim();
+  if (text === '') return fallback;
+  const parsed = /^\d+$/.test(text) ? Number(text) : NaN;
+  if (!(parsed >= min && parsed <= max)) {
+    const range = max === Number.MAX_SAFE_INTEGER ? `of at least ${min}` : `from ${min} to ${max}`;
+    throw new Error(`${name} must be a whole number ${range}, written in digits alone, but it is '${text}'.`);
+  }
+  return parsed;
 }
 
 export function loadConfig(env = process.env) {
@@ -35,7 +44,7 @@ export function loadConfig(env = process.env) {
 
   return {
     environment,
-    port: parseInteger(env.PORT, 8787),
+    port: parseInteger(env, 'PORT', 8787, { min: 0, max: 65535 }),
     host: env.SENSELEX_HOST || '127.0.0.1',
     databasePath: env.SENSELEX_DATABASE_PATH || './data/senselex.db',
     // Tokens that may write. They are hashed before comparison (see auth.js).
@@ -50,13 +59,13 @@ export function loadConfig(env = process.env) {
     // exhaustive search and so would still be personal data.
     auditSecret: env.SENSELEX_AUDIT_SECRET || '',
     // 1 MB comfortably holds a full 1000-record sync batch while capping the memory any one request can claim.
-    maxBodyBytes: parseInteger(env.SENSELEX_MAX_BODY_BYTES, 1_000_000),
+    maxBodyBytes: parseInteger(env, 'SENSELEX_MAX_BODY_BYTES', 1_000_000),
     // 240 requests a minute, about four a second, is ample for a human-driven rating interface and its batch sync while throttling scripted abuse.
     rateLimit: {
-      windowMs: parseInteger(env.SENSELEX_RATE_WINDOW_MS, 60_000),
-      max: parseInteger(env.SENSELEX_RATE_MAX, 240),
+      windowMs: parseInteger(env, 'SENSELEX_RATE_WINDOW_MS', 60_000),
+      max: parseInteger(env, 'SENSELEX_RATE_MAX', 240),
     },
-    // A 200-row page bounds the size of any single JSON response. The CSV export reads in pages of this size but returns every row.
-    maxPageSize: parseInteger(env.SENSELEX_MAX_PAGE_SIZE, 200),
+    // A 200-row page bounds the size of any single JSON response. The CSV export is not paged and returns every row.
+    maxPageSize: parseInteger(env, 'SENSELEX_MAX_PAGE_SIZE', 200),
   };
 }

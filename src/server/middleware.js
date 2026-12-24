@@ -17,10 +17,12 @@ export function securityHeaders(response) {
 }
 
 export function applyCors(request, response, allowedOrigins) {
+  // The answer depends on the origin even when it carries no CORS header, so a
+  // shared cache must not hand it to a request from another origin.
+  if (allowedOrigins.length > 0) response.setHeader('Vary', 'Origin');
   const origin = request.headers.origin;
   if (origin && allowedOrigins.includes(origin)) {
     response.setHeader('Access-Control-Allow-Origin', origin);
-    response.setHeader('Vary', 'Origin');
     response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     response.setHeader('Access-Control-Max-Age', '600');
@@ -39,8 +41,10 @@ export function readJsonBody(request, maxBytes) {
     request.on('data', (chunk) => {
       size += chunk.length;
       if (size > maxBytes) {
+        // What follows is read and discarded. Cutting the connection would lose
+        // the answer.
+        chunks.length = 0;
         reject(Object.assign(new Error('Payload too large'), { statusCode: 413 }));
-        request.destroy();
         return;
       }
       chunks.push(chunk);
@@ -50,10 +54,12 @@ export function readJsonBody(request, maxBytes) {
         resolve({});
         return;
       }
+      // Bytes that are not UTF-8 are refused. A lenient reading would store each
+      // accented letter of a Latin-1 body as the same replacement character.
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        resolve(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))));
       } catch {
-        reject(Object.assign(new Error('Invalid JSON'), { statusCode: 400 }));
+        reject(Object.assign(new Error('The body must be valid JSON in UTF-8'), { statusCode: 400 }));
       }
     });
     request.on('error', reject);

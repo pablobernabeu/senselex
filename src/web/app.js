@@ -87,8 +87,14 @@ async function loadNorms(language) {
   if (!language) return;
   normsStatus.textContent = 'Loading norms…';
   normsBody.replaceChildren();
+  downloadCsv.href = `/v1/export/sensorimotor.csv?language=${encodeURIComponent(language)}`;
+  downloadMeta.href = `/v1/export/metadata.json?language=${encodeURIComponent(language)}`;
   try {
     const data = await getJson(`/v1/norms/sensorimotor?language=${encodeURIComponent(language)}&limit=200`);
+    // Another language may have been chosen while this answer was on its way, and
+    // the same one may have been asked for twice.
+    if (select.value !== language) return;
+    normsBody.replaceChildren();
     if (data.rows.length === 0) {
       normsStatus.textContent = 'No norms recorded for this language yet.';
     } else {
@@ -106,9 +112,8 @@ async function loadNorms(language) {
         normsBody.append(tr);
       }
     }
-    downloadCsv.href = `/v1/export/sensorimotor.csv?language=${encodeURIComponent(language)}`;
-    downloadMeta.href = `/v1/export/metadata.json?language=${encodeURIComponent(language)}`;
   } catch (error) {
+    if (select.value !== language) return;
     normsStatus.textContent = `Could not load norms: ${error.message}`;
   }
 }
@@ -130,6 +135,14 @@ function format(value) {
 // stores once. A rating changed in the meantime is a new one and gets a new id.
 let unconfirmed = null;
 
+// Browsers offer randomUUID only over HTTPS and on the same computer, and
+// getRandomValues everywhere, so a page opened over plain HTTP on a local network
+// can submit too.
+function newId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 async function submitRating(event) {
   event.preventDefault();
   if (submitButton.disabled) return;
@@ -147,11 +160,11 @@ async function submitRating(event) {
     ratings,
   };
   const content = JSON.stringify(rating);
-  if (unconfirmed?.content !== content) unconfirmed = { content, clientId: crypto.randomUUID() };
-  const body = { clientId: unconfirmed.clientId, ...rating };
   const token = form.get('token');
   submitButton.disabled = true;
   try {
+    if (unconfirmed?.content !== content) unconfirmed = { content, clientId: newId() };
+    const body = { clientId: unconfirmed.clientId, ...rating };
     const response = await fetch('/v1/ratings', {
       method: 'POST',
       headers: {

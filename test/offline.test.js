@@ -140,3 +140,77 @@ test('an interrupted sync keeps the batches already confirmed', async () => {
   // The confirmed batch is gone; only the unconfirmed remainder is left.
   assert.equal((await client.pending()).length, 5);
 });
+
+// A stand-in Atlas that keeps ratings and naming responses apart, as the real one
+// does, and applies the real validator.
+function standIn({ maxBytes = Infinity, failOnCall = 0, during } = {}) {
+  const held = { rating: new Set(), response: new Set() };
+  let calls = 0;
+  return {
+    held,
+    async fetchImpl(url, options) {
+      calls += 1;
+      if (calls === failOnCall) throw new TypeError('fetch failed');
+      if (options.body.length > maxBytes) return { ok: false, status: 413, json: async () => ({ error: 'Payload too large' }) };
+      const records = validateSyncBatch(JSON.parse(options.body));
+      await during?.();
+      let inserted = 0;
+      for (const { kind, data } of records) {
+        if (!held[kind].has(data.clientId)) { held[kind].add(data.clientId); inserted += 1; }
+      }
+      return { ok: true, status: 200, json: async () => ({ received: records.length, inserted, duplicates: records.length - inserted }) };
+    },
+  };
+}
+const rating = (clientId) => ({ clientId, languageCode: 'tst', conceptId: 'SMOKE', word: 'w', ratings: { smell: 3 } });
+const naming = (clientId, name = 'smoky') => ({ clientId, languageCode: 'tst', conceptId: 'SMOKE', name, responseType: 'abstract' });
+
+test('a rating and a naming response that share an id are both delivered', async () => {
+  const atlas = standIn({ failOnCall: 2 });
+  const client = createOfflineClient({ store: createMemoryStore(), endpoint: 'http://atlas.test', fetchImpl: atlas.fetchImpl });
+  const ids = Array.from({ length: 700 }, (_, i) => `P01.${i}`);
+  for (const id of ids) await client.enqueueRating(rating(id));
+  for (const id of ids) await client.enqueueResponse(naming(id));
+  await assert.rejects(() => client.sync(), /fetch failed/); // the link drops after the first batch
+  await client.sync();
+  assert.equal(atlas.held.rating.size, 700);
+  assert.equal(atlas.held.response.size, 700);
+  assert.equal((await client.pending()).length, 0);
+});
+
+test('a naming response queued while its rating is on the way is kept', async () => {
+  let client;
+  let queued = false;
+  const atlas = standIn({ during: async () => { if (!queued) { queued = true; await client.enqueueResponse(naming('T1')); } } });
+  client = createOfflineClient({ store: createMemoryStore(), endpoint: 'http://atlas.test', fetchImpl: atlas.fetchImpl });
+  await client.enqueueRating(rating('T1'));
+  await client.sync();
+  await client.sync();
+  assert.deepEqual([atlas.held.rating.size, atlas.held.response.size], [1, 1]);
+  assert.equal((await client.pending()).length, 0);
+});
+
+test('a batch over the size limit is halved until the server takes it', async () => {
+  const atlas = standIn({ maxBytes: 20_000 });
+  const client = createOfflineClient({ store: createMemoryStore(), endpoint: 'http://atlas.test', fetchImpl: atlas.fetchImpl });
+  for (let i = 0; i < 300; i += 1) await client.enqueueResponse(naming(`long-${i}`, 'ก'.repeat(400)));
+  assert.equal((await client.sync()).inserted, 300);
+  assert.equal((await client.pending()).length, 0);
+
+  // A single record over the limit cannot be halved, so the failure is reported.
+  const strict = createOfflineClient({ store: createMemoryStore(), endpoint: 'http://atlas.test', fetchImpl: standIn({ maxBytes: 10 }).fetchImpl });
+  await strict.enqueueRating(rating('one'));
+  await assert.rejects(() => strict.sync(), /413/);
+  assert.equal((await strict.pending()).length, 1);
+});
+
+test('what the client queues, the server accepts', async () => {
+  const store = createMemoryStore();
+  const client = createOfflineClient({ store, endpoint: 'http://atlas.test' });
+  for (const empty of [undefined, null, '']) await client.enqueueRating(rating(empty));
+  await client.enqueueResponse(naming('many-words', 'a '.repeat(256).trim()));
+  const records = await store.all();
+  assert.equal(new Set(records.map((record) => record.clientId)).size, 4);
+  assert.equal(records[3].length, 256);
+  assert.doesNotThrow(() => validateSyncBatch({ records }));
+});

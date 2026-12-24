@@ -1,9 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 
 import { loadConfig } from '../src/config.js';
+import { openDatabase } from '../src/db/connection.js';
 import { createAuthenticator } from '../src/server/auth.js';
 import { startTestServer, runServeBriefly, AUTH, ADMIN_AUTH } from './helpers.js';
 
@@ -696,4 +703,136 @@ test('a production server names tokens listed in both lists, without showing the
   const development = await runServeBriefly({ SENSELEX_API_TOKENS: 'study-token', SENSELEX_ADMIN_TOKENS: 'study-token' });
   assert.match(development.stdout, /listening on/);
   assert.deepEqual(warningLines(development.stderr), []);
+});
+
+test('a database that cannot be written gives a 500, and the server stays up', async () => {
+  const server = await startTestServer();
+  try {
+    // Every write now fails, the audit log's included.
+    server.db.exec('PRAGMA query_only = 1');
+    const write = await fetch(`${server.base}/v1/ratings`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(write.status, 500);
+    assert.deepEqual(await write.json(), { error: 'Internal server error' });
+    assert.equal((await fetch(`${server.base}/health`)).status, 200);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a malformed escape in a path is the caller\'s error', async () => {
+  const server = await startTestServer();
+  try {
+    assert.equal((await fetch(`${server.base}/v1/languages/%ZZ`)).status, 400);
+    assert.equal(server.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'error'").get().n, 0);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('the CSV export aggregates the ratings once, however many pages the norms fill', async () => {
+  const server = await startTestServer({ SENSELEX_MAX_PAGE_SIZE: '2' });
+  try {
+    for (const conceptId of ['COFFEE', 'SMOKE', 'THUNDER', 'LEMON', 'SOFT']) {
+      server.repo.insertRating({ clientId: `r-${conceptId}`, languageCode: 'tst', conceptId, word: conceptId, participantRef: null, ratings: { smell: 3 } });
+    }
+    let queries = 0;
+    const { sensorimotorNorms } = server.repo;
+    server.repo.sensorimotorNorms = (...args) => { queries += 1; return sensorimotorNorms(...args); };
+    const response = await fetch(`${server.base}/v1/export/sensorimotor.csv?language=tst`);
+    assert.equal((await response.text()).trim().split('\n').length, 6);
+    assert.equal(response.headers.get('x-total-rows'), '5');
+    assert.equal(queries, 1);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a body that is not UTF-8 is refused, and the corrected one is stored', async () => {
+  const server = await startTestServer();
+  try {
+    const body = '{"clientId":"enc-1","languageCode":"tst","conceptId":"COFFEE","word":"café","ratings":{"smell":5}}';
+    const post = (bytes) => fetch(`${server.base}/v1/ratings`, { method: 'POST', headers: AUTH, body: bytes });
+    assert.equal((await post(Buffer.from(body, 'latin1'))).status, 400);
+    assert.deepEqual(await (await post(Buffer.from(body, 'utf8'))).json(), { ok: true, stored: true });
+    assert.equal(server.db.prepare('SELECT word FROM ratings').get().word, 'café');
+  } finally {
+    await server.stop();
+  }
+});
+
+test('an oversized body sent in chunks is answered with 413', async () => {
+  const server = await startTestServer({ SENSELEX_MAX_BODY_BYTES: '1000' });
+  try {
+    const status = await new Promise((resolve, reject) => {
+      const request = http.request(`${server.base}/v1/ratings`, { method: 'POST', headers: AUTH }, (response) => {
+        response.resume();
+        resolve(response.statusCode);
+      });
+      request.on('error', reject);
+      for (let i = 0; i < 20; i += 1) request.write('x'.repeat(50_000)); // no Content-Length, so chunked
+      request.end();
+    });
+    assert.equal(status, 413);
+  } finally {
+    await server.stop();
+  }
+});
+
+test('with allowed origins set, every answer tells caches that it varies by origin', async () => {
+  const server = await startTestServer({ SENSELEX_CORS_ORIGINS: 'https://lab.example' });
+  try {
+    const url = `${server.base}/v1/norms/sensorimotor?language=tst`;
+    for (const headers of [{}, { Origin: 'https://other.example' }, { Origin: 'https://lab.example' }]) {
+      assert.equal((await fetch(url, { headers })).headers.get('vary'), 'Origin', JSON.stringify(headers));
+    }
+  } finally {
+    await server.stop();
+  }
+});
+
+test('a numeric setting is read whole or stops the server', () => {
+  const settings = {
+    PORT: (c) => c.port,
+    SENSELEX_MAX_BODY_BYTES: (c) => c.maxBodyBytes,
+    SENSELEX_RATE_WINDOW_MS: (c) => c.rateLimit.windowMs,
+    SENSELEX_RATE_MAX: (c) => c.rateLimit.max,
+    SENSELEX_MAX_PAGE_SIZE: (c) => c.maxPageSize,
+  };
+  for (const [name, read] of Object.entries(settings)) {
+    assert.equal(read(loadConfig({ [name]: ' 9000 ' })), 9000, name);
+    assert.equal(read(loadConfig({ [name]: '' })), read(loadConfig({})), name);
+    for (const value of ['1e6', '1_000', '2MB', '60s', '-1', '1.5', 'abc', name === 'PORT' ? '65536' : '0']) {
+      assert.throws(() => loadConfig({ [name]: value }), new RegExp(`^Error: ${name} must be a whole number`), `${name}=${value}`);
+    }
+  }
+  assert.equal(loadConfig({ PORT: '0' }).port, 0);
+});
+
+test('after a normal stop, the database file alone holds the ratings', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'senselex-stop-'));
+  const file = join(folder, 'atlas.db');
+  try {
+    // A signal sent from outside ends a process on Windows without running its
+    // handler, so the server raises its own when a message arrives.
+    const raise = "data:text/javascript,process.on('message', () => process.emit('SIGTERM'))";
+    const child = spawn(process.execPath, ['--import', raise, fileURLToPath(new URL('../bin/senselex.js', import.meta.url)), 'serve'], {
+      env: { PORT: '0', SENSELEX_DATABASE_PATH: file },
+      stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
+    });
+    const stopped = new Promise((resolve) => child.on('close', resolve));
+    const base = await new Promise((resolve) => child.stdout.on('data', (chunk) => {
+      if (String(chunk).includes('listening on')) resolve(true);
+    }));
+    assert.ok(base);
+    const other = openDatabase(file);
+    other.exec("INSERT INTO languages (code, name, script) VALUES ('tst', 'Testish', 'Latin')");
+    other.close();
+    child.send('stop');
+    assert.equal(await stopped, 0);
+    assert.ok(!existsSync(`${file}-wal`), 'the write-ahead log is left behind');
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

@@ -99,6 +99,11 @@ export function validateRating(input) {
   return { clientId, languageCode, conceptId, word, participantRef, ratings };
 }
 
+// A name of 512 characters holds at most 256 words, so a length worked out from a
+// name that is accepted is always accepted too, wherever it was worked out.
+const MAX_NAME_CHARACTERS = 512;
+const MAX_NAME_WORDS = MAX_NAME_CHARACTERS / 2;
+
 export function validateResponse(input) {
   const issues = [];
   if (!isPlainObject(input)) throw new ValidationError(['body must be an object']);
@@ -106,7 +111,7 @@ export function validateResponse(input) {
   const clientId = requireIdentifier(input, 'clientId', issues);
   const languageCode = requireIdentifier(input, 'languageCode', issues);
   const conceptId = requireIdentifier(input, 'conceptId', issues);
-  const name = requireString(input, 'name', issues, { max: 512 });
+  const name = requireString(input, 'name', issues, { max: MAX_NAME_CHARACTERS });
   const participantRef = input.participantRef === undefined || input.participantRef === null
     ? null
     : requireIdentifier(input, 'participantRef', issues);
@@ -121,8 +126,8 @@ export function validateResponse(input) {
   if (length === undefined || length === null) {
     // Derive an utterance length from the name when the client does not supply one.
     length = name ? name.trim().split(/\s+/).filter(Boolean).length : 0;
-  } else if (typeof length !== 'number' || !Number.isInteger(length) || length < 0 || length > 100) {
-    issues.push('length must be an integer between 0 and 100');
+  } else if (typeof length !== 'number' || !Number.isInteger(length) || length < 0 || length > MAX_NAME_WORDS) {
+    issues.push(`length must be an integer between 0 and ${MAX_NAME_WORDS}`);
   }
 
   if (issues.length > 0) throw new ValidationError(issues);

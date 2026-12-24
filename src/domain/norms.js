@@ -167,17 +167,20 @@ export function agreement(responseCounts) {
 }
 
 // Free-naming responses are counted as the same name when they differ only in
-// surrounding whitespace or letter case, so that "Smoky" and "smoky" are one
-// name rather than two. Case is not contrastive in naming responses in any of
-// the shipped languages, and leaving it uncollapsed would inflate the distinct
-// name count and depress agreement. Everything else, including diacritics and
-// internal punctuation, is left alone, since those distinctions can be lexical.
+// surrounding whitespace, in letter case or in how Unicode composes an accent, so
+// that "Smoky" and "smoky" are one name rather than two. Case is not contrastive
+// in naming responses in any of the shipped languages, and leaving it uncollapsed
+// would inflate the distinct name count and depress agreement. Everything else,
+// including diacritics and internal punctuation, is left alone, since those
+// distinctions can be lexical.
 function normaliseName(value) {
-  return String(value).trim().toLowerCase();
+  return String(value).trim().toLowerCase().normalize('NFC');
 }
 
 function tally(items, normalise = (value) => String(value)) {
-  const counts = {};
+  // No prototype, so that a name such as 'constructor' starts at no count instead
+  // of at the function every plain object inherits under that key.
+  const counts = Object.create(null);
   for (const item of items) {
     const key = normalise(item);
     counts[key] = (counts[key] || 0) + 1;
@@ -211,7 +214,7 @@ export function codability(responses) {
       tokenLengths.push(response.length);
     }
     if (typeof response.name === 'string') {
-      characterLengths.push(response.name.trim().length);
+      characterLengths.push(response.name.trim().normalize('NFC').length);
     }
   }
 

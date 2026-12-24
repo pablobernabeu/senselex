@@ -4,6 +4,7 @@
 // tried in order.
 
 import http from 'node:http';
+import process from 'node:process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -222,7 +223,13 @@ export function buildApp(config) {
         return;
       }
       if (req.method === 'GET' && pathname.startsWith('/v1/languages/')) {
-        const code = decodeURIComponent(pathname.slice('/v1/languages/'.length));
+        let code;
+        try {
+          code = decodeURIComponent(pathname.slice('/v1/languages/'.length));
+        } catch {
+          sendError(res, 400, 'Bad request'); // an escape such as %ZZ that encodes nothing
+          return;
+        }
         const language = repo.getLanguage(code);
         if (!language) { sendError(res, 404, 'Unknown language'); return; }
         sendJson(res, 200, language);
@@ -289,17 +296,12 @@ export function buildApp(config) {
         // the identifier pattern first. Without that, a crafted value could close
         // the quoted filename and append a second header parameter.
         if (!isIdentifier(language)) { sendError(res, 400, 'language must be a valid identifier'); return; }
-        // Page through to the end rather than returning one page. An export that
-        // silently stopped at maxPageSize would drop most of a large language's
-        // norms while still presenting itself as the complete dataset.
-        const rows = [];
-        let total = 0;
-        for (let offset = 0; ; offset += config.maxPageSize) {
-          const page = repo.sensorimotorNorms(language, { limit: config.maxPageSize, offset, maxPageSize: config.maxPageSize });
-          total = page.total;
-          rows.push(...page.rows);
-          if (rows.length >= total || page.rows.length === 0) break;
-        }
+        // Every row, whatever maxPageSize is. An export that silently stopped there
+        // would drop most of a large language's norms while still presenting itself
+        // as the complete dataset. One query reads them all, because each query
+        // aggregates every rating of the language however few rows it returns.
+        const everything = Number.MAX_SAFE_INTEGER;
+        const { rows, total } = repo.sensorimotorNorms(language, { limit: everything, offset: 0, maxPageSize: everything });
         const csv = toSensorimotorCsv(rows, ALL_DIMENSIONS);
         res.writeHead(200, {
           'Content-Type': 'text/csv; charset=utf-8',
@@ -324,8 +326,15 @@ export function buildApp(config) {
 
       sendError(res, 404, 'Not found');
     } catch (error) {
-      // Never leak internals. Log server-side, return a generic message.
-      repo.recordAudit({ action: 'error', route: pathname, status: 500, detail: error.message });
+      // Never leak internals. Log server-side, return a generic message. When the
+      // fault is in the database itself (locked, full or read-only), the audit log
+      // cannot be written either. That must not go unhandled, because it would end
+      // the process for everyone.
+      try {
+        repo.recordAudit({ action: 'error', route: pathname, status: 500, detail: error.message });
+      } catch (auditError) {
+        process.stderr.write(`Could not record an error on ${pathname} in the audit log: ${auditError.message}\n`);
+      }
       if (config.environment !== 'production') {
         // eslint-disable-next-line no-console
         console.error(error);

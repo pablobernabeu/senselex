@@ -113,3 +113,18 @@ test('codability returns agreement, brevity, and response-type shares', () => {
   assert.ok(Math.abs(result.responseTypeProportions.source_based - 0.5) < 1e-9);
   assert.ok(result.agreement > 0 && result.agreement < 1);
 });
+
+test('names that differ only in how an accent is composed are one name', () => {
+  const composed = 'caf\u00e9';
+  const decomposed = 'cafe\u0301';
+  const result = codability([composed, composed, decomposed, decomposed].map((name) => ({ name, responseType: 'abstract', length: 1 })));
+  assert.equal(result.agreement, 1);
+  assert.equal(result.distinctNames, 1);
+  assert.equal(result.meanUtteranceCharacters, 4);
+});
+
+test('a name that every JavaScript object inherits is counted like any other', () => {
+  const result = codability(['builder', 'builder', 'builder', 'builder', 'constructor'].map((name) => ({ name, responseType: 'abstract', length: 1 })));
+  assert.ok(Math.abs(result.agreement - 0.6) < 1e-9);
+  assert.equal(result.distinctNames, 2);
+});
