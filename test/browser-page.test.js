@@ -413,7 +413,10 @@ browserTest('a connection that returns during a failing attempt starts another a
 // What a crash leaves behind: local storage as it was at an earlier moment, beside
 // the journal, which has every answer.
 const dataset = (page) => page.evaluate(() => localStorage.getItem('senselex.dataset.v5'));
+// The crash comes once the journal has written every answer: a transaction starts only
+// when the earlier ones in the same store have ended.
 async function crashBackTo(page, earlier, link) {
+  await journalled(page);
   await page.evaluate((text) => localStorage.setItem('senselex.dataset.v5', text), earlier);
   await page.goto(link);
   await page.waitForFunction(() => !recovering);
