@@ -31,7 +31,7 @@ Its files are named by language code without an extension, so save each one as
 `<code>.txt`. A language without a file is built without the profanity filter,
 and the script does not report it.
 
-## What it does
+## Processing
 
 For each language, the script draws words from wordfreq, filters them down to
 content words and samples the result stratified across the frequency range. For
@@ -64,7 +64,7 @@ a noun, verb or adjective and not as a proper noun. This is the strongest filter
 available, and it still could not bring every language down to an acceptable
 junk rate (see 'Languages left on core words' below).
 
-## What the filters also remove
+## Side effects of the filters
 
 wordfreq writes its words in lower case, with ß as ss and the Greek final ς as σ.
 A lemmatiser that knows *Haus* and *κόσμος* rejects *haus* and *κόσμοσ*, and this

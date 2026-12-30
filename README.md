@@ -12,7 +12,7 @@ Alongside these, the `web-static/` folder holds a browser edition. It is a singl
 
 The `integrations/` folder holds material for using SenseLex with other software. It currently contains a jsPsych plugin that implements the sensorimotor rating trial, and documentation of the two-way jsPsych workflow (export a study, import its data).
 
-## Why it is built this way
+## Design without dependencies
 
 The prototype depends on nothing beyond Node itself. It uses Node's built-in HTTP server, SQLite driver, crypto and test runner. A zero-dependency build suits review and fieldwork because it has no supply chain to compromise, installs nothing and runs anywhere a recent Node runs. Storage and rate limiting are isolated behind the data layer and the middleware, so a scaled deployment can replace SQLite with PostgreSQL or add a shared rate-limit store without changing the shared core.
 

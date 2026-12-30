@@ -24,6 +24,6 @@ Every measurement carries a client-generated identifier that becomes its primary
 
 The prototype runs as a single process against a single file, which suits review and use on a field laptop. The design allows for growth beyond that. Authentication is by token, with no server session, so the API is stateless and scales horizontally behind a load balancer. The repository abstraction allows PostgreSQL with connection pooling in place of SQLite. The rate limiter is in-process for now and would move to a shared store such as Redis when more than one node runs. List endpoints paginate, which bounds the size of an answer, and the most frequently queried columns are indexed. A request for norms still aggregates every rating of the language, however short the page, so its cost grows with the data. The two norms endpoints (`/v1/norms/sensorimotor` and `/v1/norms/codability`) carry a one-minute public cache header (`Cache-Control: public, max-age=60`), so a cache or content delivery network can answer repeated reads of popular norms. The other reads, the exports included, carry none.
 
-## What a production build would add
+## Additions in a production build
 
 A production deployment would add PostgreSQL, a shared rate-limit and cache store, structured request logging sent to a log service, automated database migrations and a packaged desktop build of the field client. None of these change the domain layer.

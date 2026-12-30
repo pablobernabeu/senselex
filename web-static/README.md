@@ -2,7 +2,7 @@
 
 This folder holds `index.html`, a self-contained web page for building, collecting and analysing multisensory lexical norms. It needs no installation, no build step, no server-side code and no account or login. Everything runs in the browser. The page loads a companion file, `words.js`, which carries word banks for 14 languages.
 
-## What you can do with it
+## Functions
 
 You can draw a study set from a word bank by choosing a language, how many words you want and the frequency range, and for English the concreteness range as well. The builder takes words at even steps through the bank words that match your ranges, ordered by frequency, or all of them when no more match than you asked for. The same settings therefore always give the same words.
 
@@ -113,7 +113,7 @@ embedding the trial in your own timelines is in `../integrations/jspsych/`.
 
 Open `index.html` in any modern browser. `words.js` loads alongside it, so keep the two files together. To serve it over a local address instead, run a static server from this folder, for example `python -m http.server 4173`, then open `http://localhost:4173/`. Because these are static files, any static host will serve them with no configuration. The quickest route is a drag-and-drop deploy onto Netlify Drop or Cloudflare Pages, which returns a public URL in under a minute. Alternatively, if the project is pushed to GitHub, GitHub Pages will serve the folder directly.
 
-## Where the data are kept
+## Storage of the data
 
 The data you collect stay in this browser's local storage on this device. The
 one exception, which you control, is a study link that names an Atlas address.

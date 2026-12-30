@@ -319,7 +319,7 @@ session, with these fields:
 | `storedInBrowser`, `exportedDataset`, `trialLevelCsv`, `receivedByAtlas` | for each record, the ratings it holds (`values`) and how many were `missing`, `different`, `unexpected` or `repeated` |
 | `unknownWordsKept` | whether the browser and the exported dataset hold every word recorded as unknown |
 
-## What a crash costs
+## Losses in a crash
 
 The sessions above close the browser normally. `browser_crash.mjs` kills all its
 processes, as a crash would end them, while a scripted participant saves a rating

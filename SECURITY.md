@@ -50,7 +50,7 @@ A request rejected by the rate limiter leaves no entry. With tokens of either ki
 
 Report a vulnerability privately through GitHub. Open the Security tab of https://github.com/pablobernabeu/senselex and choose 'Report a vulnerability'. Please do not open a public issue for a security problem. If the button is unavailable, open an issue that asks for a private contact without describing the problem. Reports are handled under coordinated disclosure, in which the fix is published before the details are. A deployment run by someone else should name its own monitored contact for its users.
 
-## What a study link exposes
+## Exposure through study links
 
 A study link may carry an Atlas address and a write token so that a browser session submits as it goes. Every participant can read that token from the address bar. It is therefore a low-trust credential, and you should expect it to become public. Without `SENSELEX_ADMIN_TOKENS`, any token in `SENSELEX_API_TOKENS` can call every write route, including the language and concept routes, which overwrite an existing entry. Whoever copies a study-link token can then alter reference data as well as submit measurements. The token allows no read that the public routes do not already allow, and the idempotent primary key limits what a replay of a measurement can achieve.
 
